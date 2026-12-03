@@ -18,6 +18,7 @@ import collectionRoutes from './collection.routes';
 import feedbackRoutes from './feedback.routes';
 import setupRoutes from './setup.routes';
 import homeAssistantRoutes from './home-assistant.routes';
+import billingRoutes from './billing.routes';
 
 const router = Router();
 
@@ -40,5 +41,6 @@ router.use('/taxonomies', taxonomyRoutes);
 router.use('/collections', collectionRoutes);
 router.use('/feedback', feedbackRoutes);
 router.use('/home-assistant', homeAssistantRoutes);
+router.use('/billing', billingRoutes);
 
 export default router;

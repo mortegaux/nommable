@@ -57,6 +57,10 @@ interface Config {
     pass: string | undefined;
     from: string;
   };
+  coordinator: {
+    url: string | undefined;
+    apiKey: string | undefined;
+  };
 }
 
 function parseCorsOrigin(value: string): string | string[] | boolean {
@@ -186,6 +190,10 @@ export const config: Config = {
     user: process.env.SMTP_USER || undefined,
     pass: process.env.SMTP_PASS || undefined,
     from: process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@nommable.local',
+  },
+  coordinator: {
+    url: (process.env.COORDINATOR_URL || '').trim().replace(/\/+$/, '') || undefined,
+    apiKey: (process.env.COORDINATOR_API_KEY || '').trim() || undefined,
   },
 };
 

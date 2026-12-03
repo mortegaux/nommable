@@ -563,5 +563,48 @@ export const feedbackApi = {
     api.patch(`/feedback/${id}`, { status }),
 };
 
+export interface BillingAccount {
+  externalUserId: string;
+  creditBalance: number;
+  subscriptionStatus: 'free_trial' | 'active' | 'past_due' | 'cancelled';
+  subscriptionTier: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BillingPlan {
+  id: string;
+  name: string;
+  kind: 'subscription' | 'one_time';
+  credits: number;
+  priceCents: number;
+  currency: string;
+  interval?: string;
+}
+
+export interface BillingLedgerEntry {
+  id: string;
+  delta: number;
+  balanceAfter: number;
+  reason: string;
+  referenceId: string | null;
+  createdAt: string;
+}
+
+export const billingApi = {
+  getStatus: () =>
+    api.get<{
+      coordinatorConfigured: boolean;
+      account: BillingAccount | null;
+      plans: BillingPlan[];
+    }>('/billing/status'),
+  getLedger: (limit = 25) =>
+    api.get<{ entries: BillingLedgerEntry[] }>(`/billing/ledger?limit=${limit}`),
+  createCheckout: (data: { planId: string; successUrl: string; cancelUrl: string }) =>
+    api.post<{ sessionId: string; url: string }>('/billing/checkout', data),
+  createPortal: (returnUrl: string) =>
+    api.post<{ url: string }>('/billing/portal', { returnUrl }),
+};
+
 export default api;
 
