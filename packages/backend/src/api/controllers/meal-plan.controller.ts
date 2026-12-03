@@ -3,6 +3,7 @@ import { AuthRequest } from '../middleware';
 import { MealPlanService, MealPlanGenerationService, ShoppingListIntegrationService } from '../../services/meal-plan';
 import { RecipeService } from '../../services/recipe';
 import { AIService, sendAIUnavailable, providerError } from '../../services/ai';
+import { logger } from '../../utils/logger';
 import { CalendarExportService } from '../../services/calendar/calendar-export.service';
 import type { MealPlanGenerateRequest, ReplaceMealRequest, MealPlanCommitRequest } from '@nommable/shared';
 
@@ -191,7 +192,7 @@ export class MealPlanController {
       await AIService.consumeManagedCredit(req.userId);
       res.json(mealPlan);
     } catch (error) {
-      console.error('Error generating meal plan with AI:', error);
+      logger.error({ err: error }, 'Error generating meal plan with AI');
       next(error);
     }
   }
@@ -228,8 +229,8 @@ export class MealPlanController {
       console.log('[MealPlan] Preview generated successfully:', preview.previewId);
       res.json(preview);
     } catch (error: any) {
-      console.error('Error generating meal plan preview:', error);
-      console.error('Error stack:', error.stack);
+      logger.error({ err: error }, 'Error generating meal plan preview');
+
 
       // Standard AI availability errors carry their own status + code.
       if (error.statusCode) {
@@ -258,7 +259,7 @@ export class MealPlanController {
       const suggestion = await MealPlanGenerationService.replaceMeal(request);
       res.json(suggestion);
     } catch (error) {
-      console.error('Error replacing meal:', error);
+      logger.error({ err: error }, 'Error replacing meal');
       next(error);
     }
   }
@@ -352,7 +353,7 @@ export class MealPlanController {
 
       res.status(201).json(mealPlan);
     } catch (error) {
-      console.error('Error committing meal plan:', error);
+      logger.error({ err: error }, 'Error committing meal plan');
       next(error);
     }
   }
@@ -370,7 +371,7 @@ export class MealPlanController {
 
       res.json({ missingIngredients, count: missingIngredients.length });
     } catch (error) {
-      console.error('Error calculating missing ingredients:', error);
+      logger.error({ err: error }, 'Error calculating missing ingredients');
       next(error);
     }
   }
@@ -396,7 +397,7 @@ export class MealPlanController {
         message: `Added ${result.addedCount} ingredients to shopping list`,
       });
     } catch (error) {
-      console.error('Error adding to shopping list:', error);
+      logger.error({ err: error }, 'Error adding to shopping list');
       next(error);
     }
   }

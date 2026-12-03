@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import type { DataSource } from 'typeorm';
 import { AppDataSource } from './data-source';
+import { logger } from '../utils/logger';
 
 /**
  * Startup database initialization (issue #17).
@@ -167,10 +168,7 @@ export async function initializeDatabase(
           error,
         );
       }
-      console.error(
-        `Failed to connect to database (attempt ${attempt}/${maxRetries}):`,
-        error,
-      );
+      logger.error({ err: error, attempt, maxRetries }, `Failed to connect to database (attempt ${attempt}/${maxRetries})`);
       await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
     }
   }

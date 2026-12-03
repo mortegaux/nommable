@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 import crypto from 'crypto';
 import fs from 'fs';
+import { logger } from '../utils/logger';
 
 dotenv.config();
 
@@ -198,9 +199,7 @@ if (
   config.env === 'production' &&
   authSecret === 'nommable-dev-secret-key-change-this-in-production'
 ) {
-  console.error(
-    'FATAL: BETTER_AUTH_SECRET (or JWT_SECRET as legacy alias) is required in production. Set a long random string.'
-  );
+  logger.fatal('BETTER_AUTH_SECRET (or JWT_SECRET as legacy alias) is required in production. Set a long random string.');
   process.exit(1);
 }
 // ENCRYPTION_KEY must be explicitly set in production. Note: we check the raw
@@ -208,7 +207,7 @@ if (
 // fallback from the auth secret — running prod on a derived key is exactly what
 // this guard prevents.
 if (config.env === 'production' && !process.env.ENCRYPTION_KEY) {
-  console.error('FATAL: ENCRYPTION_KEY is required in production. Set a 64-character hex string.');
+  logger.fatal('ENCRYPTION_KEY is required in production. Set a 64-character hex string.');
   process.exit(1);
 }
 // If SEED_ADMIN_ON_BOOT=true in production, require a non-default ADMIN_PASSWORD.
@@ -217,18 +216,14 @@ if (
   process.env.SEED_ADMIN_ON_BOOT === 'true' &&
   config.admin.password === 'admin'
 ) {
-  console.error(
-    'FATAL: ADMIN_PASSWORD must be changed from the default when SEED_ADMIN_ON_BOOT=true.'
-  );
+  logger.fatal('ADMIN_PASSWORD must be changed from the default when SEED_ADMIN_ON_BOOT=true.');
   process.exit(1);
 }
 // CORS_ORIGIN=* resolves to `origin: true`, which reflects ANY origin while
 // credentials are enabled — any website could then make credentialed
 // cross-origin API calls as the signed-in user. Refuse to boot prod that way.
 if (config.env === 'production' && (process.env.CORS_ORIGIN || '').trim() === '*') {
-  console.error(
-    'FATAL: CORS_ORIGIN=* is not allowed in production with credentials enabled. Set an explicit origin list.'
-  );
+  logger.fatal('CORS_ORIGIN=* is not allowed in production with credentials enabled. Set an explicit origin list.');
   process.exit(1);
 }
 

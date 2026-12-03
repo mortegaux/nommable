@@ -59,7 +59,7 @@ Step-by-step instructions for using Nommable live in the [wiki](https://github.c
 ## Pricing & AI Credits
 
 - **Free Trial:** New accounts include **10 free AI credits** to test AI recipe importing, meal planning, and food photography.
-- **Managed AI Credits:** After using free trial credits, users can subscribe to continue using managed AI credits powered by the platform's master API pool.
+- **Managed AI Credits:** After using free trial credits, users can subscribe to a central coordinator service. This service manages billing and securely proxies AI requests to the platform's master API pool, allowing for a seamless, managed experience across self-hosted instances.
 - **BYOK (Bring Your Own Key):** Users can optionally enter their own OpenAI, Anthropic, or Google API keys in Settings at any time for **unlimited free AI usage** with zero subscription required.
 
 ## Tech Stack

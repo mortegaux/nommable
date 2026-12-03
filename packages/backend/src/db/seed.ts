@@ -38,6 +38,7 @@
 
 import { initializeDatabase } from './startup';
 import { AppDataSource } from './data-source';
+import { logger } from '../utils/logger';
 import {
   User,
   Recipe,
@@ -692,7 +693,7 @@ async function main(): Promise<void> {
 
 main()
   .catch((error) => {
-    console.error('Seed failed:', error instanceof Error ? error.message : error);
+    logger.error({ err: error }, 'Seed failed');
     process.exitCode = 1;
   })
   .finally(async () => {

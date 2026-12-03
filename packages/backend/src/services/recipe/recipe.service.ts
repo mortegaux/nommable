@@ -2,6 +2,7 @@ import { Repository, In } from 'typeorm';
 import { AppDataSource } from '../../db/data-source';
 import { Recipe, Ingredient } from '../../db/entities';
 import {
+  Recipe as RecipeInterface,
   RecipeCreateDto,
   RecipeUpdateDto,
   RecipeSearchQuery,
@@ -42,7 +43,7 @@ export class RecipeService {
     this.gamificationService = new GamificationService();
   }
 
-  async create(userId: string, dto: RecipeCreateDto, isAiGenerated = false): Promise<Recipe> {
+  async create(userId: string, dto: RecipeCreateDto, isAiGenerated = false): Promise<RecipeInterface> {
     assertSafeSourceUrl(dto.sourceUrl);
     const recipe = this.recipeRepo.create({
       userId,
@@ -87,25 +88,26 @@ export class RecipeService {
     return this.findById(recipe.id, userId);
   }
 
-  static formatRecipeWithAuthor(recipe: Recipe, showAuthor: boolean): Recipe {
+  static formatRecipeWithAuthor(recipe: Recipe, showAuthor: boolean): RecipeInterface {
     if (!recipe) return recipe;
-    const rawUser = (recipe as any).user;
-    if (rawUser) {
+    const result = { ...recipe } as RecipeInterface;
+    const user = recipe.user;
+    if (user) {
       if (showAuthor) {
-        (recipe as any).author = {
-          id: rawUser.id,
-          username: rawUser.username,
-          firstName: rawUser.firstName || undefined,
-          lastName: rawUser.lastName || undefined,
-          profilePhotoUrl: rawUser.profilePhotoUrl || undefined,
+        result.author = {
+          id: user.id,
+          username: user.username,
+          firstName: user.firstName || undefined,
+          lastName: user.lastName || undefined,
+          profilePhotoUrl: user.profilePhotoUrl || undefined,
         };
       }
-      delete (recipe as any).user;
+      delete (result as any).user;
     }
-    return recipe;
+    return result;
   }
 
-  async findAll(userId: string, query: RecipeSearchQuery = {}): Promise<PaginatedResponse<Recipe>> {
+  async findAll(userId: string, query: RecipeSearchQuery = {}): Promise<PaginatedResponse<RecipeInterface>> {
     const page = Math.max(1, query.page ?? PAGINATION_DEFAULTS.page);
     const pageSize = Math.min(
       query.pageSize ?? PAGINATION_DEFAULTS.pageSize,
@@ -267,7 +269,15 @@ export class RecipeService {
     };
   }
 
-  async findById(id: string, userId: string): Promise<Recipe> {
+  async findById(id: string, userId: string): Promise<RecipeInterface> {
+    const recipe = await this.findRecipeById(id, userId);
+    const settings = await SystemSettingsService.getSettings();
+    const sharedRecipes = settings.sharedRecipes;
+    const showAuthor = settings.sharedRecipes && settings.showRecipeAuthor;
+    return RecipeService.formatRecipeWithAuthor(recipe, showAuthor);
+  }
+
+  private async findRecipeById(id: string, userId: string): Promise<Recipe> {
     const settings = await SystemSettingsService.getSettings();
     const sharedRecipes = settings.sharedRecipes;
     const showAuthor = settings.sharedRecipes && settings.showRecipeAuthor;
@@ -280,13 +290,11 @@ export class RecipeService {
     if (!recipe) {
       throw new AppError(404, 'Recipe not found');
     }
-
-    return RecipeService.formatRecipeWithAuthor(recipe, showAuthor);
+    return recipe;
   }
 
-  async update(id: string, userId: string, dto: RecipeUpdateDto): Promise<Recipe> {
-    const recipe = await this.findById(id, userId);
-    delete (recipe as any).author;
+  async update(id: string, userId: string, dto: RecipeUpdateDto): Promise<RecipeInterface> {
+    const recipe = await this.findRecipeById(id, userId);
 
     // Update recipe fields
     if (dto.title !== undefined) recipe.title = dto.title;
@@ -338,7 +346,7 @@ export class RecipeService {
   }
 
   async delete(id: string, userId: string): Promise<void> {
-    const recipe = await this.findById(id, userId);
+    const recipe = await this.findRecipeById(id, userId);
     await this.recipeRepo.remove(recipe);
   }
 

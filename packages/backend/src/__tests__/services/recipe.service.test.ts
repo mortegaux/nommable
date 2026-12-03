@@ -1,10 +1,9 @@
 import { RecipeService } from '../../services/recipe/recipe.service';
 import { AppDataSource } from '../../db/data-source';
 import { User } from '../../db/entities';
-import { UserRole } from '@nommable/shared';
+import { UserRole, Recipe } from '@nommable/shared';
 import { buildRecipeDto, buildRecipeDtos } from '../helpers/fixtures';
 import type { PaginatedResponse } from '@nommable/shared';
-import type { Recipe } from '../../db/entities';
 
 const TEST_USER_ID = 'aaaaaaaa-0000-0000-0000-000000000001';
 const OTHER_USER_ID = 'bbbbbbbb-0000-0000-0000-000000000002';

@@ -1,6 +1,7 @@
 import { AppDataSource } from '../../db/data-source';
 import { User } from '../../db/entities';
 import { UserRole } from '@nommable/shared';
+import { logger } from '../../utils/logger';
 import { config } from '../../config';
 import { auth, getAuthDb, ensureAppUser } from '../../lib/auth';
 
@@ -57,7 +58,7 @@ export class AdminInitService {
 
       console.log(`System admin account created: ${config.admin.username}`);
     } catch (error) {
-      console.error('Error initializing admin account:', error);
+      logger.error({ err: error }, 'Error initializing admin account');
       throw error;
     }
   }

@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { buildEnhancePrompts } from './enhance-prompts';
 import { AIGeneratedRecipe, AISubstitutionSuggestion, ScannedPantryItem } from '@nommable/shared';
+import { logger } from '../../../utils/logger';
 import {
   IAIProvider,
   RecipeGenerationOptions,
@@ -139,7 +140,7 @@ export class GoogleProvider implements IAIProvider {
         message: 'Unexpected response from Google AI',
       };
     } catch (error: any) {
-      console.error('Google AI test error:', error.response?.data || error.message);
+      logger.error({ err: error, response: error.response?.data }, 'Google AI test error');
 
       const googleError = error.response?.data?.error?.message;
       const status = error.response?.status;

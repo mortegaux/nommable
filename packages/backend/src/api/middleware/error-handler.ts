@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { logger } from '../../utils/logger';
 
 export class AppError extends Error {
   constructor(
@@ -17,7 +18,7 @@ export const errorHandler = (
   res: Response,
   _next: NextFunction
 ) => {
-  console.error('Error:', err);
+  logger.error({ err }, 'API Error');
 
   if (err instanceof AppError) {
     return res.status(err.statusCode).json({

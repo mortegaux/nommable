@@ -1,5 +1,6 @@
 import { AppDataSource } from '../../db/data-source';
 import { Recipe, MealPlanRecipe, PantryItem, ShoppingListItem } from '../../db/entities';
+import { logger } from '../../utils/logger';
 
 export interface MealPlanningContext {
   recentRecipeIds: string[]; // Recipes used in last 30 days
@@ -115,8 +116,7 @@ export class MealPlanContextService {
         totalRecipeCount,
       };
     } catch (error: any) {
-      console.error('[MealPlanContext] Error gathering context:', error.message);
-      console.error('[MealPlanContext] Stack:', error.stack);
+      logger.error({ err: error }, '[MealPlanContext] Error gathering context');
       throw new Error(`Failed to gather meal plan context: ${error.message}`);
     }
   }

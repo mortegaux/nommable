@@ -1,6 +1,7 @@
 import axios from 'axios';
 import OpenAI from 'openai';
 import { AIProvider, AIModelInfo, AIGeneratedRecipe, AIMode } from '@nommable/shared';
+import { logger } from '../../utils/logger';
 import type { Response } from 'express';
 import { AppDataSource } from '../../db/data-source';
 import { AppError } from '../../api/middleware/error-handler';
@@ -515,7 +516,7 @@ export class AIService {
         };
       }
     } catch (err: any) {
-      console.error('AIService.testConnection top-level error:', err);
+      logger.error({ err }, 'AIService.testConnection top-level error');
       return {
         success: false,
         message: err.message || 'Failed to test AI connection',

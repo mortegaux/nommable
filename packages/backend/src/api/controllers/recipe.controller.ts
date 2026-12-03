@@ -2,6 +2,7 @@ import { Response, NextFunction } from 'express';
 import { AuthRequest, AppError } from '../middleware';
 import { RecipeService } from '../../services/recipe';
 import { ScraperService } from '../../services/scraper';
+import { logger } from '../../utils/logger';
 import {
   AIService,
   sendAIUnavailable,
@@ -443,7 +444,7 @@ export class RecipeController {
       await AIService.consumeManagedCredit(req.userId);
       res.json(result);
     } catch (error: any) {
-      console.error('Recipe image generation error:', error);
+      logger.error({ err: error }, 'Recipe image generation error');
       const status = error.statusCode || 500;
       res.status(status).json({
         error: error.message || 'Failed to generate recipe image with AI',

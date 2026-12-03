@@ -6,6 +6,7 @@ import {
   AI_OUT_OF_CREDITS_CODE,
 } from '../ai';
 import { AppError } from '../../api/middleware/error-handler';
+import { logger } from '../../utils/logger';
 import type { IAIProvider } from '../ai/types';
 import { MealPlanContextService, RecipeWithScore } from './meal-plan-context.service';
 import type {
@@ -124,7 +125,7 @@ export class MealPlanGenerationService {
         mealSuggestions.push(suggestion);
         console.log('[MealPlanGeneration] Suggestion generated successfully');
       } catch (error: any) {
-        console.error('[MealPlanGeneration] Error generating meal suggestion:', error.message);
+        logger.error({ err: error }, '[MealPlanGeneration] Error generating meal suggestion');
         throw error;
       }
     }
@@ -245,7 +246,7 @@ export class MealPlanGenerationService {
         suggestion,
       };
     } catch (error) {
-      console.error('Error generating AI recipe for meal:', error);
+      logger.error({ err: error }, 'Error generating AI recipe for meal');
       return this.createPlaceholderSuggestion(date, mealType);
     }
   }

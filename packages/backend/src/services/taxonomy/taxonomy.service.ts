@@ -3,6 +3,7 @@ import { Taxonomy } from '../../db/entities';
 import { Recipe } from '../../db/entities';
 import { User } from '../../db/entities';
 import type { TaxonomyCreateDto, TaxonomyUpdateDto, TaxonomyType } from '@nommable/shared';
+import { logger } from '../../utils/logger';
 
 const COMMON_CATEGORIES = [
   'Breakfast', 'Lunch', 'Dinner', 'Dessert', 'Snack', 'Appetizer', 'Side Dish', 'Beverage', 'Main Course',
@@ -64,7 +65,7 @@ export class TaxonomyService {
     if (nameChanged) {
       const column = taxonomy.type === 'category' ? 'categories' : 'tags';
       this.propagateRename(userId, column, oldName, dto.name!).catch((err) => {
-        console.error(`Failed to propagate taxonomy rename "${oldName}" → "${dto.name}" to recipes:`, err);
+        logger.error({ err, oldName, newName: dto.name }, 'Failed to propagate taxonomy rename to recipes');
       });
     }
 
@@ -83,7 +84,7 @@ export class TaxonomyService {
 
     // Propagate removal from this user's recipes in background (don't block response)
     this.propagateRemoval(userId, column, name).catch((err) => {
-      console.error(`Failed to propagate taxonomy deletion "${name}" to recipes:`, err);
+      logger.error({ err, name }, 'Failed to propagate taxonomy deletion to recipes');
     });
   }
 
@@ -100,7 +101,7 @@ export class TaxonomyService {
         (recipe as any)[column] = arr.filter((v) => v !== value);
         await this.recipeRepo.save(recipe);
       } catch (err) {
-        console.error(`Failed to remove "${value}" from recipe ${recipe.id}:`, err);
+        logger.error({ err, value, recipeId: recipe.id }, 'Failed to remove value from recipe');
       }
     }
   }
@@ -118,7 +119,7 @@ export class TaxonomyService {
         (recipe as any)[column] = arr.map((v) => (v === oldName ? newName : v));
         await this.recipeRepo.save(recipe);
       } catch (err) {
-        console.error(`Failed to rename "${oldName}" → "${newName}" in recipe ${recipe.id}:`, err);
+        logger.error({ err, oldName, newName, recipeId: recipe.id }, 'Failed to rename value in recipe');
       }
     }
   }

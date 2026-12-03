@@ -5,6 +5,7 @@ import { AIConfig } from '../../db/entities';
 import { AIService, sendAIUnavailable, providerError } from '../../services/ai';
 import { AppError } from '../middleware';
 import { encrypt, safeDecrypt } from '../../utils/crypto';
+import { logger } from '../../utils/logger';
 import { AIMode } from '@nommable/shared';
 
 const AI_MODES: AIMode[] = ['shared', 'per-user'];
@@ -211,7 +212,7 @@ export class AIController {
       });
       res.json(result);
     } catch (error: any) {
-      console.error('Error in AIController.testConnection:', error);
+      logger.error({ err: error }, 'Error in AIController.testConnection');
       res.json({
         success: false,
         message: error.message || 'Failed to test AI connection',
@@ -480,7 +481,7 @@ export class AIController {
       });
       res.json(result);
     } catch (error: any) {
-      console.error('Error in AIController.testMyConfig:', error);
+      logger.error({ err: error }, 'Error in AIController.testMyConfig');
       next(error);
     }
   }
