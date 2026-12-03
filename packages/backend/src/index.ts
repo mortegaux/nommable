@@ -7,6 +7,7 @@ import { EmailService } from './services/email/email.service';
 import { SystemSettingsService } from './services/settings/system-settings.service';
 import { createApp } from './app';
 import { logger } from './utils/logger';
+import { backupScheduler } from './services/backup/backup-scheduler.service';
 
 process.on('unhandledRejection', (reason, promise) => {
   logger.error({ promise, reason }, 'Unhandled Rejection');
@@ -51,6 +52,9 @@ async function bootstrap() {
   logger.info('Taxonomy data seeded');
 
   const app = createApp();
+
+  // Start automated backup scheduler
+  backupScheduler.start();
 
   // Start server
   app.listen(config.port, config.host, () => {
