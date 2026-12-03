@@ -118,6 +118,28 @@ export class CoordinatorClient {
       body: JSON.stringify(input),
     });
   }
+
+  async proxyChat(input: {
+    externalUserId: string;
+    provider: 'openai' | 'anthropic' | 'google' | 'openrouter';
+    model: string;
+    messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+    maxTokens?: number;
+    temperature?: number;
+    creditCost?: number;
+  }): Promise<{
+    requestId: string;
+    provider: string;
+    model: string;
+    content: string;
+    creditsCharged: number;
+    creditsRemaining: number;
+  }> {
+    return this.request('/api/v1/proxy/chat', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
 }
 
 export const coordinatorClient = new CoordinatorClient();

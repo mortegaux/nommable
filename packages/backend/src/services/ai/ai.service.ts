@@ -15,6 +15,8 @@ import { OpenAIProvider } from './providers/openai.provider';
 import { AnthropicProvider } from './providers/anthropic.provider';
 import { GoogleProvider } from './providers/google.provider';
 import { OllamaProvider } from './providers/ollama.provider';
+import { CoordinatorAIProvider } from './providers/coordinator.provider';
+import { coordinatorClient } from '../coordinator/coordinator.client';
 import {
   OpenRouterProvider,
   OPENROUTER_BASE_URL,
@@ -108,7 +110,9 @@ export class AIService {
     if (globalConfig) {
       return globalConfig.aiMode === 'per-user' ? 'per-user' : 'shared';
     }
-    return this.getManagedEnvProviders().length > 0 ? 'managed' : 'shared';
+    return this.getManagedEnvProviders().length > 0 || coordinatorClient.isConfigured()
+      ? 'managed'
+      : 'shared';
   }
 
   /** The single admin-managed, instance-wide AI config (isGlobal = true). */
@@ -140,7 +144,9 @@ export class AIService {
    * by user credits instead.
    */
   static async isManagedInstance(): Promise<boolean> {
-    if (this.getManagedEnvProviders().length === 0) return false;
+    if (this.getManagedEnvProviders().length === 0 && !coordinatorClient.isConfigured()) {
+      return false;
+    }
     const globalConfig = await this.getGlobalConfig();
     return !globalConfig;
   }
@@ -197,6 +203,17 @@ export class AIService {
     if (!(await this.isManagedInstance())) return { metered: false, balance: 0 };
     const userConfig = await this.getUserConfig(userId);
     if (userConfig?.enabled) return { metered: false, balance: 0 };
+
+    if (coordinatorClient.isConfigured()) {
+      try {
+        const account = await coordinatorClient.getAccount(userId);
+        return { metered: true, balance: account.creditBalance };
+      } catch (err) {
+        logger.warn({ err, userId }, 'Failed to fetch credit balance from Coordinator');
+        return { metered: true, balance: 0 };
+      }
+    }
+
     const userRepo = AppDataSource.getRepository(User);
     const user = await userRepo.findOne({ where: { id: userId } });
     return { metered: true, balance: user?.creditsRemaining ?? 0 };
@@ -207,6 +224,10 @@ export class AIService {
    * the generation succeeded; a no-op whenever the caller is not metered.
    */
   static async consumeManagedCredit(userId?: string): Promise<void> {
+    if (coordinatorClient.isConfigured()) {
+      // Coordinator /api/v1/proxy/chat atomically deducts credits on the central ledger.
+      return;
+    }
     const state = await this.getManagedCreditState(userId);
     if (!state.metered || state.balance <= 0) return;
     const userRepo = AppDataSource.getRepository(User);
@@ -258,17 +279,19 @@ export class AIService {
       if (this.providerCache.has(cacheKey)) {
         return this.providerCache.get(cacheKey)!;
       }
-      const userConfig = await aiConfigRepo.findOne({
-        where: { userId, isGlobal: false, enabled: true },
-      });
-      if (userConfig) {
+      const userConfig = await this.getUserConfig(userId);
+      if (userConfig?.enabled) {
         const provider = this.createProvider(userConfig, 'per-user');
         if (provider) {
           this.providerCache.set(cacheKey, provider);
           return provider;
         }
       }
-      // No usable personal key — fall through to the operator's env key.
+      // No usable personal key — route through central Coordinator if configured.
+      if (coordinatorClient.isConfigured()) {
+        return new CoordinatorAIProvider(userId, coordinatorClient);
+      }
+      // Otherwise fall through to the operator's env key.
     }
 
     // Shared/managed: the admin-configured global key, or the env-key fallback.
