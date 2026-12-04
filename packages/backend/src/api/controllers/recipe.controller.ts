@@ -45,7 +45,7 @@ export class RecipeController {
     try {
       const recipeData = req.body;
 
-      // Parse ingredient quantities (handles fractions like "1/3", "2 1/2")
+      // Parse ingredient quantities (handles fractions like \"1/3\", \"2 1/2\")
       if (recipeData.ingredients) {
         recipeData.ingredients = recipeData.ingredients.map((ing: any) => ({
           ...ing,
@@ -217,7 +217,7 @@ export class RecipeController {
     try {
       const recipeData = req.body;
 
-      // Parse ingredient quantities (handles fractions like "1/3", "2 1/2")
+      // Parse ingredient quantities (handles fractions like \"1/3\", \"2 1/2\")
       if (recipeData.ingredients) {
         recipeData.ingredients = recipeData.ingredients.map((ing: any) => ({
           ...ing,
@@ -323,10 +323,6 @@ export class RecipeController {
           recipe.imageUrl = imageUrl;
         } catch (imgErr: any) {
           console.warn('Failed to auto-generate image for AI recipe:', imgErr);
-          // Do NOT swallow this: a recipe that looks complete while its
-          // image silently failed is exactly how "recipe made, no image"
-          // goes unnoticed. The recipe still returns 201, but the client
-          // gets an honest imageError it can show the user.
           const message = String(imgErr?.message || 'Failed to generate recipe image');
           (recipe as any).imageError =
             message.length > 300 ? `${message.slice(0, 300)}…` : message;
@@ -362,7 +358,7 @@ export class RecipeController {
       await AIService.consumeManagedCredit(req.userId);
 
       // Strip markdown code fences if the AI wrapped the JSON in them
-      const cleaned = enhancement.replace(/^```(?:json)?\s*\n?/i, '').replace(/\n?```\s*$/, '').trim();
+      const cleaned = enhancement.replace(/^```(?:json)?\\s*\\n?/i, '').replace(/\\n?```\\s*$/, '').trim();
 
       // Parse the AI response into the structured format the frontend expects
       try {
@@ -371,16 +367,16 @@ export class RecipeController {
       } catch {
         // Fallback: if the AI didn't return valid JSON, structure it ourselves
         if (enhancementType === 'improve_instructions') {
-          const lines = enhancement.split('\n').map((l: string) => l.replace(/^\d+[.)]\s*/, '').trim()).filter(Boolean);
+          const lines = enhancement.split('\\n').map((l: string) => l.replace(/^\\d+[.)]\\s*/, '').trim()).filter(Boolean);
           res.json({ improvedInstructions: lines });
         } else if (enhancementType === 'add_tips') {
-          const lines = enhancement.split('\n').map((l: string) => l.replace(/^[-•*]\s*/, '').trim()).filter(Boolean);
+          const lines = enhancement.split('\\n').map((l: string) => l.replace(/^[-•*]\\s*/, '').trim()).filter(Boolean);
           res.json({ tips: lines });
         } else if (enhancementType === 'optimize_ingredients') {
-          const lines = enhancement.split('\n').filter((l: string) => l.trim());
+          const lines = enhancement.split('\\n').filter((l: string) => l.trim());
           const optimizations = lines.map((line: string) => ({
             original: '',
-            suggestion: line.replace(/^[-•*]\s*/, '').trim(),
+            suggestion: line.replace(/^[-•*]\\s*/, '').trim(),
             reason: '',
           }));
           res.json({ optimizations });
@@ -646,7 +642,6 @@ export class RecipeController {
       }
 
       const deletedCount = await this.recipeService.bulkDelete(ids, req.userId!);
-
       res.json({ deletedCount, message: `${deletedCount} recipe(s) deleted successfully` });
     } catch (error) {
       next(error);
@@ -666,8 +661,25 @@ export class RecipeController {
       }
 
       const updatedCount = await this.recipeService.bulkUpdate(ids, req.userId!, { tags, categories });
-
       res.json({ updatedCount, message: `${updatedCount} recipe(s) updated successfully` });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getReviewQueue(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const queue = await this.recipeService.getReviewQueue(req.userId!);
+      res.json(queue);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async confirmImport(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const recipe = await this.recipeService.confirmImport(req.params.id, req.userId!);
+      res.json(recipe);
     } catch (error) {
       next(error);
     }

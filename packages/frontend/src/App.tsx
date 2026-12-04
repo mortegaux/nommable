@@ -15,6 +15,7 @@ import RecipesPage from '@/features/recipes/RecipesPage';
 import RecipeDetailPage from '@/features/recipes/RecipeDetailPage';
 import RecipeForm from '@/features/recipes/RecipeForm';
 import RecipeEditPage from '@/features/recipes/RecipeEditPage';
+import { ImportReviewPage } from '@/pages/ImportReviewPage';
 import MealPlansPage from '@/features/meal-plans/MealPlansPage';
 import MealPlanBuilder from '@/features/meal-plans/MealPlanBuilder';
 import MealPlanDashboard from '@/features/meal-plans/MealPlanDashboard';
@@ -40,7 +41,7 @@ function TransientAuthError() {
       <div className="max-w-md text-center">
         <h1 className="text-lg font-medium">Connection issue</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Couldn&apos;t reach the server to verify your session. Your session is safe —
+          Couldn't reach the server to verify your session. Your session is safe —
           this is a temporary connection problem, not a logout.
         </p>
         <button
@@ -158,6 +159,7 @@ function App() {
           <Route path="recipes/new" element={<RecipeForm />} />
           <Route path="recipes/:id/edit" element={<RecipeEditPage />} />
           <Route path="recipes/:id" element={<RecipeDetailPage />} />
+          <Route path="recipes/review" element={<ImportReviewPage />} />
           <Route path="collections" element={<CollectionsPage />} />
           <Route path="collections/:id" element={<CollectionDetailPage />} />
           <Route path="meal-plans" element={<MealPlansPage />} />

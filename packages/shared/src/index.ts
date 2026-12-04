@@ -13,3 +13,4 @@ export * from './types/collection';
 export * from './types/feedback';
 export * from './types/system';
 export * from './types/backup';
+export * from './types/import';

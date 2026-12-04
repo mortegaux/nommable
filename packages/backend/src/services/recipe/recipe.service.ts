@@ -8,11 +8,13 @@ import {
   RecipeSearchQuery,
   PaginatedResponse,
   PAGINATION_DEFAULTS,
+  RecipeImportStatus,
 } from '@nommable/shared';
 import { AppError } from '../../api/middleware';
 import { GamificationService } from '../gamification/gamification.service';
 import { SystemSettingsService } from '../settings/system-settings.service';
 import { assertSafeExternalLink } from '../../utils/ssrf-guard';
+import { importConfidenceService } from './import-confidence.service';
 
 /**
  * sourceUrl is rendered as a clickable link on the recipe detail page, so it
@@ -67,8 +69,9 @@ export class RecipeService {
     await this.recipeRepo.save(recipe);
 
     // Create ingredients
+    const ingredients: Ingredient[] = [];
     if (dto.ingredients?.length) {
-      const ingredients = dto.ingredients.map((ing) =>
+      const ingredientEntities = dto.ingredients.map((ing) =>
         this.ingredientRepo.create({
           recipeId: recipe.id,
           quantity: ing.quantity,
@@ -79,7 +82,17 @@ export class RecipeService {
           order: ing.order,
         })
       );
-      await this.ingredientRepo.save(ingredients);
+      await this.ingredientRepo.save(ingredientEntities);
+      // Load them back for confidence check
+      const saved = await this.ingredientRepo.find({ where: { recipeId: recipe.id } });
+      ingredients.push(...saved);
+    }
+
+    // Evaluate import confidence if AI generated
+    if (isAiGenerated) {
+      const report = importConfidenceService.evaluate(recipe, ingredients);
+      recipe.importStatus = report.status;
+      await this.recipeRepo.save(recipe);
     }
 
     // Track recipe creation for achievements (includes manual, AI-generated, and imported recipes)
@@ -169,15 +182,7 @@ export class RecipeService {
       const categories = expandFilterTerms(query.categories);
       if (categories.length > 0) {
         qb.andWhere(
-          `(
-            (recipe.categories IS NOT NULL AND json_valid(recipe.categories) AND json_type(recipe.categories) = 'array' AND EXISTS (
-              SELECT 1 FROM json_each(recipe.categories) AS cat WHERE LOWER(cat.value) IN (:...categories)
-            ))
-            OR
-            (recipe.tags IS NOT NULL AND json_valid(recipe.tags) AND json_type(recipe.tags) = 'array' AND EXISTS (
-              SELECT 1 FROM json_each(recipe.tags) AS tag WHERE LOWER(tag.value) IN (:...categories)
-            ))
-          )`,
+          `(\n            (recipe.categories IS NOT NULL AND json_valid(recipe.categories) AND json_type(recipe.categories) = 'array' AND EXISTS (\n              SELECT 1 FROM json_each(recipe.categories) AS cat WHERE LOWER(cat.value) IN (:...categories)\n            ))\n            OR\n            (recipe.tags IS NOT NULL AND json_valid(recipe.tags) AND json_type(recipe.tags) = 'array' AND EXISTS (\n              SELECT 1 FROM json_each(recipe.tags) AS tag WHERE LOWER(tag.value) IN (:...categories)\n            ))\n          )`,
           { categories }
         );
       }
@@ -187,15 +192,7 @@ export class RecipeService {
       const tags = expandFilterTerms(query.tags);
       if (tags.length > 0) {
         qb.andWhere(
-          `(
-            (recipe.tags IS NOT NULL AND json_valid(recipe.tags) AND json_type(recipe.tags) = 'array' AND EXISTS (
-              SELECT 1 FROM json_each(recipe.tags) AS tag WHERE LOWER(tag.value) IN (:...tags)
-            ))
-            OR
-            (recipe.categories IS NOT NULL AND json_valid(recipe.categories) AND json_type(recipe.categories) = 'array' AND EXISTS (
-              SELECT 1 FROM json_each(recipe.categories) AS cat WHERE LOWER(cat.value) IN (:...tags)
-            ))
-          )`,
+          `(\n            (recipe.tags IS NOT NULL AND json_valid(recipe.tags) AND json_type(recipe.tags) = 'array' AND EXISTS (\n              SELECT 1 FROM json_each(recipe.tags) AS tag WHERE LOWER(tag.value) IN (:...tags)\n            ))\n            OR\n            (recipe.categories IS NOT NULL AND json_valid(recipe.categories) AND json_type(recipe.categories) = 'array' AND EXISTS (\n              SELECT 1 FROM json_each(recipe.categories) AS cat WHERE LOWER(cat.value) IN (:...tags)\n            ))\n          )`,
           { tags }
         );
       }
@@ -206,7 +203,7 @@ export class RecipeService {
       for (let i = 0; i < query.includeIngredients.length; i++) {
         const paramName = `includeIng${i}`;
         qb.andWhere(
-          `EXISTS (SELECT 1 FROM ingredients ing WHERE ing."recipe_id" = recipe.id AND LOWER(ing.name) LIKE LOWER(:${paramName}))`,
+          `EXISTS (SELECT 1 FROM ingredients ing WHERE ing.\"recipe_id\" = recipe.id AND LOWER(ing.name) LIKE LOWER(:${paramName}))`,
           { [paramName]: `%${query.includeIngredients[i]}%` }
         );
       }
@@ -217,7 +214,7 @@ export class RecipeService {
       for (let i = 0; i < query.excludeIngredients.length; i++) {
         const paramName = `excludeIng${i}`;
         qb.andWhere(
-          `NOT EXISTS (SELECT 1 FROM ingredients ing WHERE ing."recipe_id" = recipe.id AND LOWER(ing.name) LIKE LOWER(:${paramName}))`,
+          `NOT EXISTS (SELECT 1 FROM ingredients ing WHERE ing.\"recipe_id\" = recipe.id AND LOWER(ing.name) LIKE LOWER(:${paramName}))`,
           { [paramName]: `%${query.excludeIngredients[i]}%` }
         );
       }
@@ -249,11 +246,11 @@ export class RecipeService {
     // Source filter
     if (query.source?.length) {
       const conditions: string[] = [];
-      if (query.source.includes('ai-generated')) conditions.push('recipe."is_ai_generated" = 1');
+      if (query.source.includes('ai-generated')) conditions.push('recipe.\"is_ai_generated\" = 1');
       if (query.source.includes('imported'))
-        conditions.push('(recipe."is_ai_generated" = 0 AND recipe."source_url" IS NOT NULL)');
+        conditions.push('(recipe.\"is_ai_generated\" = 0 AND recipe.\"source_url\" IS NOT NULL)');
       if (query.source.includes('manual'))
-        conditions.push('(recipe."is_ai_generated" = 0 AND recipe."source_url" IS NULL)');
+        conditions.push('(recipe.\"is_ai_generated\" = 0 AND recipe.\"source_url\" IS NULL)');
       if (conditions.length) qb.andWhere(`(${conditions.join(' OR ')})`);
     }
 
@@ -422,5 +419,21 @@ export class RecipeService {
 
     await this.recipeRepo.save(recipes);
     return recipes.length;
+  }
+
+  async getReviewQueue(userId: string): Promise<RecipeInterface[]> {
+    const recipes = await this.recipeRepo.find({
+      where: { userId, importStatus: RecipeImportStatus.REVIEW_REQUIRED },
+      relations: ['ingredients'],
+      order: { createdAt: 'DESC' },
+    });
+    return recipes.map(r => RecipeService.formatRecipeWithAuthor(r, false));
+  }
+
+  async confirmImport(id: string, userId: string): Promise<RecipeInterface> {
+    const recipe = await this.findRecipeById(id, userId);
+    recipe.importStatus = RecipeImportStatus.CONFIRMED;
+    await this.recipeRepo.save(recipe);
+    return this.findById(id, userId);
   }
 }

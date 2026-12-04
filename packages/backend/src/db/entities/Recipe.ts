@@ -72,6 +72,13 @@ export class Recipe {
   @Column('boolean', { name: 'is_ai_generated', default: false })
   isAiGenerated!: boolean;
 
+  @Column({ 
+    type: 'varchar', 
+    name: 'import_status', 
+    default: 'confirmed' 
+  })
+  importStatus!: string;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 

@@ -40,12 +40,14 @@ router.post('/bulk-delete', controller.bulkDelete.bind(controller));
 router.post('/bulk-update', controller.bulkUpdate.bind(controller));
 router.get('/categories', controller.getCategories.bind(controller));
 router.get('/recent', controller.getRecentlyViewed.bind(controller));
+router.get('/review-queue', controller.getReviewQueue.bind(controller));
 router.get('/suggestions', controller.getSuggestions.bind(controller));
 router.get('/:id', controller.findById.bind(controller));
 router.put('/:id', controller.update.bind(controller));
 router.delete('/:id', controller.delete.bind(controller));
 router.put('/:id/rate', controller.rate.bind(controller));
 router.delete('/:id/rate', controller.unrate.bind(controller));
+router.post('/:id/confirm-import', controller.confirmImport.bind(controller));
 
 // Special endpoints
 router.post('/import', importLimiter, controller.importFromUrl.bind(controller));
