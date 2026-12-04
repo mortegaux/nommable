@@ -5,6 +5,7 @@ import { RecipeService } from '../../services/recipe';
 import { AIService, sendAIUnavailable, providerError } from '../../services/ai';
 import { logger } from '../../utils/logger';
 import { CalendarExportService } from '../../services/calendar/calendar-export.service';
+import { WebhookService } from '../../services/webhook/webhook.service';
 import type { MealPlanGenerateRequest, ReplaceMealRequest, MealPlanCommitRequest } from '@nommable/shared';
 
 export class MealPlanController {
@@ -14,6 +15,10 @@ export class MealPlanController {
   async create(req: AuthRequest, res: Response, next: NextFunction) {
     try {
       const mealPlan = await this.mealPlanService.create(req.userId!, req.body);
+      void WebhookService.emit(req.userId!, 'meal_plan.created', {
+        id: mealPlan.id,
+        name: mealPlan.name,
+      });
       res.status(201).json(mealPlan);
     } catch (error) {
       next(error);
@@ -48,6 +53,10 @@ export class MealPlanController {
   async update(req: AuthRequest, res: Response, next: NextFunction) {
     try {
       const mealPlan = await this.mealPlanService.update(req.params.id, req.userId!, req.body);
+      void WebhookService.emit(req.userId!, 'meal_plan.updated', {
+        id: mealPlan.id,
+        name: mealPlan.name,
+      });
       res.json(mealPlan);
     } catch (error) {
       next(error);

@@ -4,6 +4,7 @@ import * as entities from './entities';
 import { InitialSchema1788000000000 } from './migrations/1788000000000-InitialSchema';
 import { AddCreditsRemaining1790000000000 } from './migrations/1790000000000-AddCreditsRemaining';
 import { AddApiTokens1791000000000 } from './migrations/1791000000000-AddApiTokens';
+import { AddWebhooks1792000000000 } from './migrations/1792000000000-AddWebhooks';
 
 export const AppDataSource = new DataSource({
   type: 'better-sqlite3',
@@ -16,6 +17,7 @@ export const AppDataSource = new DataSource({
     InitialSchema1788000000000,
     AddCreditsRemaining1790000000000,
     AddApiTokens1791000000000,
+    AddWebhooks1792000000000,
   ],
   subscribers: [],
 });

@@ -1,6 +1,7 @@
 import { Response, NextFunction } from 'express';
 import { AuthRequest } from '../middleware';
 import { ShoppingListService } from '../../services/shopping-list';
+import { WebhookService } from '../../services/webhook/webhook.service';
 
 export class ShoppingListController {
   private shoppingListService = new ShoppingListService();
@@ -8,6 +9,10 @@ export class ShoppingListController {
   async create(req: AuthRequest, res: Response, next: NextFunction) {
     try {
       const shoppingList = await this.shoppingListService.create(req.userId!, req.body);
+      void WebhookService.emit(req.userId!, 'shopping_list.created', {
+        id: shoppingList.id,
+        name: shoppingList.name,
+      });
       res.status(201).json(shoppingList);
     } catch (error) {
       next(error);
@@ -81,6 +86,10 @@ export class ShoppingListController {
         req.userId!,
         req.params.itemId
       );
+      void WebhookService.emit(req.userId!, 'shopping_list.item_toggled', {
+        shoppingListId: req.params.id,
+        itemId: req.params.itemId,
+      });
       res.json(shoppingList);
     } catch (error) {
       next(error);

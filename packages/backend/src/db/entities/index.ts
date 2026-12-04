@@ -21,3 +21,5 @@ export { RecipeCollectionItem } from './RecipeCollectionItem';
 export { RecipeView } from './RecipeView';
 export { FeedbackReport } from './FeedbackReport';
 export { ApiToken } from './ApiToken';
+export { Webhook } from './Webhook';
+export { WebhookDelivery } from './WebhookDelivery';

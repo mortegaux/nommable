@@ -4,6 +4,7 @@ import { AuthRequest } from '../middleware/auth';
 import { AIService, sendAIUnavailable, providerError } from '../../services/ai/ai.service';
 import { processImage } from '../../utils/image-processor';
 import type { ImageInput } from '../../services/ai/types';
+import { WebhookService } from '../../services/webhook/webhook.service';
 
 const pantryService = new PantryService();
 
@@ -90,6 +91,12 @@ export const pantryController = {
   async toggleLowStock(req: AuthRequest, res: Response) {
     try {
       const item = await pantryService.toggleLowStock(req.params.id, req.userId!);
+      if (item.isLowStock) {
+        void WebhookService.emit(req.userId!, 'pantry.low_stock', {
+          id: item.id,
+          name: item.name,
+        });
+      }
       res.json(item);
     } catch (error: any) {
       res.status(400).json({ error: error.message });

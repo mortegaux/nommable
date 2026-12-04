@@ -3,6 +3,7 @@ import { AuthRequest, AppError } from '../middleware';
 import { RecipeService } from '../../services/recipe';
 import { ScraperService } from '../../services/scraper';
 import { logger } from '../../utils/logger';
+import { WebhookService } from '../../services/webhook/webhook.service';
 import {
   AIService,
   sendAIUnavailable,
@@ -64,6 +65,10 @@ export class RecipeController {
       }
 
       const recipe = await this.recipeService.create(req.userId!, recipeData);
+      void WebhookService.emit(req.userId!, 'recipe.created', {
+        id: recipe.id,
+        title: recipe.title,
+      });
       res.status(201).json(recipe);
     } catch (error) {
       next(error);

@@ -11,8 +11,9 @@ import AISettingsPage from '@/features/ai/AISettingsPage';
 import UserAIKeySettings from './UserAIKeySettings';
 import { BillingSettingsSection } from '@/features/billing/BillingSettingsSection';
 import { ApiTokensSection } from './ApiTokensSection';
+import { WebhooksSection } from './WebhooksSection';
 
-type Tab = 'account' | 'preferences' | 'ai' | 'billing' | 'tokens' | 'users' | 'email' | 'data' | 'system';
+type Tab = 'account' | 'preferences' | 'ai' | 'billing' | 'tokens' | 'webhooks' | 'users' | 'email' | 'data' | 'system';
 
 export default function SettingsPage() {
   const { user } = useAuthStore();
@@ -31,6 +32,7 @@ export default function SettingsPage() {
     { id: 'ai' as Tab, label: 'AI settings', visible: true },
     { id: 'billing' as Tab, label: 'Billing & Credits', visible: true },
     { id: 'tokens' as Tab, label: 'API Tokens', visible: true },
+    { id: 'webhooks' as Tab, label: 'Webhooks', visible: true },
     { id: 'users' as Tab, label: 'User management', visible: isAdmin },
     { id: 'email' as Tab, label: 'Email / SMTP', visible: isAdmin },
     { id: 'data' as Tab, label: 'Data management', visible: isAdmin },
@@ -87,6 +89,7 @@ export default function SettingsPage() {
           )}
           {activeTab === 'billing' && <BillingSettingsSection />}
           {activeTab === 'tokens' && <ApiTokensSection />}
+          {activeTab === 'webhooks' && <WebhooksSection />}
           {activeTab === 'users' && isAdmin && <UserManagement />}
           {activeTab === 'email' && isAdmin && <EmailSettings />}
           {activeTab === 'data' && isAdmin && <DataManagement />}

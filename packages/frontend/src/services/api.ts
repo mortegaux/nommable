@@ -623,5 +623,42 @@ export const tokenApi = {
   revoke: (id: string) => api.delete<{ message: string }>(`/tokens/${id}`),
 };
 
+export interface WebhookRecord {
+  id: string;
+  name: string;
+  url: string;
+  secretPrefix: string;
+  events: string[];
+  enabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WebhookDeliveryRecord {
+  id: string;
+  webhookId: string;
+  event: string;
+  payload: Record<string, unknown>;
+  status: 'success' | 'failed';
+  statusCode: number | null;
+  error: string | null;
+  attempts: number;
+  createdAt: string;
+}
+
+export const webhookApi = {
+  list: () => api.get<{ webhooks: WebhookRecord[]; availableEvents: string[] }>('/webhooks'),
+  create: (data: { name: string; url: string; events: string[] }) =>
+    api.post<{ webhook: WebhookRecord; secret: string }>('/webhooks', data),
+  update: (
+    id: string,
+    data: { name?: string; url?: string; events?: string[]; enabled?: boolean }
+  ) => api.patch<{ webhook: WebhookRecord }>(`/webhooks/${id}`, data),
+  remove: (id: string) => api.delete<{ message: string }>(`/webhooks/${id}`),
+  deliveries: (id: string, limit = 25) =>
+    api.get<{ deliveries: WebhookDeliveryRecord[] }>(`/webhooks/${id}/deliveries?limit=${limit}`),
+  test: (id: string) => api.post<{ delivery: WebhookDeliveryRecord }>(`/webhooks/${id}/test`, {}),
+};
+
 export default api;
 
