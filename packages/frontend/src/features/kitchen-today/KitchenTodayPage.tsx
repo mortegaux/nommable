@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
@@ -8,8 +8,11 @@ import {
   ListTodo,
   Refrigerator,
   ShoppingBasket,
+  Plus,
+  Minus,
+  Settings,
 } from 'lucide-react';
-import { batchCookingApi, mealPlanApi, pantryApi, shoppingListApi } from '@/services/api';
+import { batchCookingApi, mealPlanApi, pantryApi, shoppingListApi, preferencesApi } from '@/services/api';
 import type { MealPlan, PantryItem, ShoppingList } from '@nommable/shared';
 import {
   formatDateKey,
@@ -19,6 +22,8 @@ import {
   type KitchenTodayBatchPlan,
   type KitchenTodaySummary,
 } from './kitchenToday';
+import { useToastStore } from '@/store/toast.store';
+import { DashboardLayoutEditor } from '@/components/DashboardLayoutEditor';
 
 const MAX_ROWS = 5;
 
@@ -73,10 +78,7 @@ function SectionCard({
         children
       ) : (
         <p className="text-muted-foreground">
-          {emptyText}{' '}
-          <Link to={emptyHref} className="font-medium text-primary hover:underline">
-            {emptyHrefLabel}
-          </Link>
+          {emptyText} <Link to={emptyHref} className="font-medium text-primary hover:underline">{emptyHrefLabel}</Link>
         </p>
       )}
       {footer}
@@ -89,19 +91,32 @@ export default function KitchenTodayPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [partialError, setPartialError] = useState(false);
+  const [layout, setLayout] = useState<string[]>([]);
+  const [isEditingLayout, setIsEditingLayout] = useState(false);
+  const navigate = useNavigate();
+  const toast = useToastStore();
 
   useEffect(() => {
     loadToday();
+    loadLayout();
   }, []);
+
+  const loadLayout = async () => {
+    try {
+      const res = await preferencesApi.getPreferences();
+      if (res.data?.dashboardLayout) {
+        setLayout(res.data.dashboardLayout);
+      }
+    } catch (err) {
+      console.error('Failed to load dashboard layout:', err);
+    }
+  };
 
   const loadToday = async () => {
     setLoading(true);
     setLoadError(null);
     setPartialError(false);
     try {
-      // Meal-plan and shopping-list fetches are capped at pageSize 100
-      // (the API max). That covers nearly all households; a household with
-      // more would only miss plans beyond the first 100 here.
       const [pantryRes, mealPlansRes, batchRes, shoppingRes] = await Promise.allSettled([
         pantryApi.getAll(),
         mealPlanApi.getAll({ page: 1, pageSize: 100 }),
@@ -145,6 +160,24 @@ export default function KitchenTodayPage() {
     }
   };
 
+  const handleQuickAction = async (action: 'add-shopping' | 'mark-used', item: any) => {
+    try {
+      if (action === 'add-shopping') {
+        await shoppingListApi.create({
+          name: 'Dashboard Quick Add',
+          items: [{ name: item.name, quantity: item.quantity, unit: item.unit, checked: false, order: 0 }],
+        });
+        toast.success(`Added ${item.name} to shopping list`);
+      } else if (action === 'mark-used') {
+        await pantryApi.updateQuantity(item.id, -1);
+        toast.success(`Marked ${item.name} as used`);
+      }
+      await loadToday();
+    } catch (err) {
+      toast.error('Action failed. Please try again.');
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -179,11 +212,275 @@ export default function KitchenTodayPage() {
     year: 'numeric',
   });
 
+  const sections: Record<string, React.ReactNode> = {
+    tonight: (
+      <SectionCard
+        icon={ChefHat}
+        title="Tonight's plan"
+        count={summary.tonightsMeals.length}
+        viewAllHref="/meal-plans"
+        viewAllLabel="Meal plans"
+        emptyText={
+          summary.nextPlannedMeal
+            ? `Nothing planned for today. Next up: ${summary.nextPlannedMeal.recipeTitle ?? 'a planned meal'} on ${formatDateKey(summary.nextPlannedMeal.dateKey)}.`
+            : 'Nothing planned for today.'
+        }
+        emptyHref="/meal-plans/new"
+        emptyHrefLabel="Plan a meal"
+        hasRows={summary.tonightsMeals.length > 0}
+      >
+        <ul className="space-y-3">
+          {summary.tonightsMeals.slice(0, MAX_ROWS).map((meal) => (
+            <li key={meal.mealId}>
+              <Link
+                to={meal.recipeId ? `/recipes/${meal.recipeId}` : `/meal-plans/${meal.planId}`}
+                className="block rounded-md border border-border p-3 transition-colors hover:bg-muted/40 focus:outline-none focus:ring-2 focus:ring-primary"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-foreground">
+                    {meal.recipeTitle ?? 'Planned meal'}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <div 
+                      className="p-1.5 rounded-md bg-primary/10 text-primary hover:bg-primary/20 transition-colors cursor-pointer"
+                      title="Start Cooking"
+                      onClick={(e) => { e.preventDefault(); navigate(meal.recipeId ? `/recipes/${meal.recipeId}` : `/meal-plans/${meal.planId}`); }}
+                    >
+                      <ChefHat className="h-3.5 w-3.5" strokeWidth={2} />
+                    </div>
+                    <span className="text-xs font-medium capitalize text-muted-foreground">
+                      {meal.mealType}
+                    </span>
+                  </div>
+                </div>
+                <div className="mt-1 text-sm text-muted-foreground">
+                  {meal.time ? `${meal.time} · ` : ''}in “{meal.planName}”
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        {summary.tonightsMeals.length > MAX_ROWS && (
+          <p className="mt-3 text-sm text-muted-foreground">
+            …and {summary.tonightsMeals.length - MAX_ROWS} more in the plan.
+          </p>
+        )}
+      </SectionCard>
+    ),
+    expiring: (
+      <SectionCard
+        icon={AlertTriangle}
+        title="Expiring soon"
+        count={summary.expiring.length}
+        viewAllHref="/pantry"
+        viewAllLabel="Pantry"
+        emptyText="Nothing expiring in the next 7 days."
+        emptyHref="/pantry"
+        emptyHrefLabel="View pantry"
+        hasRows={summary.expiring.length > 0}
+      >
+        <ul className="space-y-2">
+          {summary.expiring.slice(0, MAX_ROWS).map(({ item, daysUntilExpiry }) => (
+            <li key={item.id} className="flex items-center justify-between gap-2 text-sm">
+              <span className="text-foreground">
+                {item.name} — {item.quantity} {item.unit}
+              </span>
+              <span
+                className={
+                  daysUntilExpiry <= 0
+                    ? 'font-semibold tabular-nums text-red-600 dark:text-red-400'
+                    : 'font-medium tabular-nums text-amber-700 dark:text-amber-300'
+                }
+              >
+                {formatDaysUntil(daysUntilExpiry)}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {summary.expiring.length > MAX_ROWS && (
+          <p className="mt-3 text-sm text-muted-foreground">
+            …and {summary.expiring.length - MAX_ROWS} more expiring soon.
+          </p>
+        )}
+      </SectionCard>
+    ),
+    prep: (
+      <SectionCard
+        icon={ListTodo}
+        title="Prep due"
+        count={summary.prepDue.length}
+        viewAllHref="/batch-cooking"
+        viewAllLabel="Batch cooking"
+        emptyText="No prep due. Nothing cooking today."
+        emptyHref="/batch-cooking"
+        emptyHrefLabel="View batch cooking"
+        hasRows={summary.prepDue.length > 0}
+      >
+        <ul className="space-y-2">
+          {summary.prepDue.slice(0, MAX_ROWS).map((prep) => (
+            <li key={`${prep.planId}-${prep.task}-${prep.order}`} className="text-sm">
+              <span className="text-foreground">{prep.task}</span>
+              <span className="tabular-nums text-muted-foreground">
+                {' '}
+                — “{prep.planName}” · {formatDateKey(prep.cookingDateKey)}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {summary.prepDue.length > MAX_ROWS && (
+          <p className="mt-3 text-sm text-muted-foreground">
+            …and {summary.prepDue.length - MAX_ROWS} more prep tasks.
+          </p>
+        )}
+      </SectionCard>
+    ),
+    leftovers: (
+      <SectionCard
+        icon={Refrigerator}
+        title="Active leftovers"
+        count={summary.leftovers.length}
+        viewAllHref="/batch-cooking"
+        viewAllLabel="Batch cooking"
+        emptyText="No batch-cooked leftovers still good."
+        emptyHref="/batch-cooking"
+        emptyHrefLabel="View batch cooking"
+        hasRows={summary.leftovers.length > 0}
+      >
+        <ul className="space-y-2">
+          {summary.leftovers.slice(0, MAX_ROWS).map((leftover) => (
+            <li key={leftover.planId} className="flex items-center justify-between gap-2 text-sm">
+              <Link
+                to={leftover.recipeId ? `/recipes/${leftover.recipeId}` : '/batch-cooking'}
+                className="text-foreground hover:underline"
+              >
+                {leftover.recipeTitle}
+              </Link>
+              <div className="flex items-center gap-2">
+                <span className="tabular-nums text-muted-foreground">
+                  Use by {formatDateKey(leftover.useByKey)} ({leftover.daysRemaining === 0 ? 'today' : `${leftover.daysRemaining}d left`})
+                </span>
+                <button
+                  onClick={(e) => { e.preventDefault(); handleQuickAction('mark-used', leftover); }}
+                  className="p-1 rounded-md bg-muted hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
+                  title="Mark as Used"
+                >
+                  <Minus className="h-3 w-3" />
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+        {summary.leftovers.length > MAX_ROWS && (
+          <p className="mt-3 text-sm text-muted-foreground">
+            …and {summary.leftovers.length - MAX_ROWS} more leftovers.
+          </p>
+        )}
+      </SectionCard>
+    ),
+    'low-stock': (
+      <SectionCard
+        icon={ShoppingBasket}
+        title="Low stock"
+        count={summary.lowStock.length}
+        viewAllHref="/pantry"
+        viewAllLabel="Pantry"
+        emptyText="Nothing flagged low stock."
+        emptyHref="/pantry"
+        emptyHrefLabel="View pantry"
+        hasRows={summary.lowStock.length > 0}
+        footer={
+          <p className="mt-4 border-t border-border pt-3 text-sm text-muted-foreground">
+            {summary.activeShoppingLists.length > 0 ? (
+              <>
+                {summary.activeShoppingLists.reduce((sum, list) => sum + list.uncheckedCount, 0)} items left on {summary.activeShoppingLists.length} shopping list
+                {summary.activeShoppingLists.length === 1 ? '' : 's'}. 
+              </>
+            ) : (
+              <>No active shopping lists. </>
+            )}
+            <Link to="/shopping-lists" className="font-medium text-primary hover:underline">
+              View shopping lists
+            </Link>
+          </p>
+        }
+      >
+        <ul className="space-y-2">
+          {summary.lowStock.slice(0, MAX_ROWS).map((item) => (
+            <li key={item.id} className="flex items-center justify-between gap-2 text-sm">
+              <span className="text-foreground">
+                {item.name} — {item.quantity} {item.unit} left
+              </span>
+              <button
+                onClick={() => handleQuickAction('add-shopping', item)}
+                className="p-1 rounded-md bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
+                title="Add to Shopping List"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            </li>
+          ))}
+        </ul>
+        {summary.lowStock.length > MAX_ROWS && (
+          <p className="mt-3 text-sm text-muted-foreground">
+            …and {summary.lowStock.length - MAX_ROWS} more low-stock items.
+          </p>
+        )}
+      </SectionCard>
+    ),
+    upcoming: (
+      <SectionCard
+        icon={CalendarDays}
+        title="Coming up"
+        count={summary.nextPlannedMeal ? 1 : 0}
+        viewAllHref="/meal-plans"
+        viewAllLabel="Meal plans"
+        emptyText="No upcoming meals planned."
+        emptyHref="/meal-plans/new"
+        emptyHrefLabel="Plan a meal"
+        hasRows={summary.nextPlannedMeal !== null}
+      >
+        {summary.nextPlannedMeal && (
+          <Link
+            to={
+              summary.nextPlannedMeal.recipeId
+                ? `/recipes/${summary.nextPlannedMeal.recipeId}`
+                : `/meal-plans/${summary.nextPlannedMeal.planId}`
+            }
+            className="block rounded-md border border-border p-3 transition-colors hover:bg-muted/40 focus:outline-none focus:ring-2 focus:ring-primary"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-foreground">
+                {summary.nextPlannedMeal.recipeTitle ?? 'Planned meal'}
+              </span>
+              <span className="text-xs font-medium capitalize text-muted-foreground">
+                {summary.nextPlannedMeal.mealType}
+              </span>
+            </div>
+            <div className="mt-1 text-sm tabular-nums text-muted-foreground">
+              {formatDateKey(summary.nextPlannedMeal.dateKey)} · in “{summary.nextPlannedMeal.planName}”
+            </div>
+          </Link>
+        )}
+      </SectionCard>
+    ),
+  };
+
+  const activeLayout = layout.length > 0 ? layout : Object.keys(sections);
+
   return (
     <div className="max-w-7xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-3xl font-medium leading-tight text-balance text-foreground">Dashboard</h1>
-        <p className="text-muted-foreground tabular-nums mt-1">{todayLabel}</p>
+      <div className="mb-6 flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-medium leading-tight text-balance text-foreground">Dashboard</h1>
+          <p className="text-muted-foreground tabular-nums mt-1">{todayLabel}</p>
+        </div>
+        <button
+          onClick={() => setIsEditingLayout(true)}
+          className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+        >
+          <Settings className="h-4 w-4" />
+          Customize
+        </button>
       </div>
 
       {partialError && (
@@ -192,7 +489,6 @@ export default function KitchenTodayPage() {
         </div>
       )}
 
-      {/* Next useful action — prominent */}
       <section
         aria-label="Next useful action"
         className="mb-6 rounded-lg bg-primary p-6 text-primary-foreground shadow"
@@ -210,236 +506,24 @@ export default function KitchenTodayPage() {
       </section>
 
       <div className="grid gap-6 md:grid-cols-2">
-        {/* Tonight's plan */}
-        <SectionCard
-          icon={ChefHat}
-          title="Tonight's plan"
-          count={summary.tonightsMeals.length}
-          viewAllHref="/meal-plans"
-          viewAllLabel="Meal plans"
-          emptyText={
-            summary.nextPlannedMeal
-              ? `Nothing planned for today. Next up: ${summary.nextPlannedMeal.recipeTitle ?? 'a planned meal'} on ${formatDateKey(summary.nextPlannedMeal.dateKey)}.`
-              : 'Nothing planned for today.'
-          }
-          emptyHref="/meal-plans/new"
-          emptyHrefLabel="Plan a meal"
-          hasRows={summary.tonightsMeals.length > 0}
-        >
-          <ul className="space-y-3">
-            {summary.tonightsMeals.slice(0, MAX_ROWS).map((meal) => (
-              <li key={meal.mealId}>
-                <Link
-                  to={meal.recipeId ? `/recipes/${meal.recipeId}` : `/meal-plans/${meal.planId}`}
-                  className="block rounded-md border border-border p-3 transition-colors hover:bg-muted/40 focus:outline-none focus:ring-2 focus:ring-primary"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-foreground">
-                      {meal.recipeTitle ?? 'Planned meal'}
-                    </span>
-                    <span className="text-xs font-medium capitalize text-muted-foreground">
-                      {meal.mealType}
-                    </span>
-                  </div>
-                  <div className="mt-1 text-sm text-muted-foreground">
-                    {meal.time ? `${meal.time} · ` : ''}in “{meal.planName}”
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {summary.tonightsMeals.length > MAX_ROWS && (
-            <p className="mt-3 text-sm text-muted-foreground">
-              …and {summary.tonightsMeals.length - MAX_ROWS} more in the plan.
-            </p>
-          )}
-        </SectionCard>
-
-        {/* Expiring items */}
-        <SectionCard
-          icon={AlertTriangle}
-          title="Expiring soon"
-          count={summary.expiring.length}
-          viewAllHref="/pantry"
-          viewAllLabel="Pantry"
-          emptyText="Nothing expiring in the next 7 days."
-          emptyHref="/pantry"
-          emptyHrefLabel="View pantry"
-          hasRows={summary.expiring.length > 0}
-        >
-          <ul className="space-y-2">
-            {summary.expiring.slice(0, MAX_ROWS).map(({ item, daysUntilExpiry }) => (
-              <li key={item.id} className="flex items-center justify-between gap-2 text-sm">
-                <span className="text-foreground">
-                  {item.name} — {item.quantity} {item.unit}
-                </span>
-                <span
-                  className={
-                    daysUntilExpiry <= 0
-                      ? 'font-semibold tabular-nums text-red-600 dark:text-red-400'
-                      : 'font-medium tabular-nums text-amber-700 dark:text-amber-300'
-                  }
-                >
-                  {formatDaysUntil(daysUntilExpiry)}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {summary.expiring.length > MAX_ROWS && (
-            <p className="mt-3 text-sm text-muted-foreground">
-              …and {summary.expiring.length - MAX_ROWS} more expiring soon.
-            </p>
-          )}
-        </SectionCard>
-
-        {/* Prep due */}
-        <SectionCard
-          icon={ListTodo}
-          title="Prep due"
-          count={summary.prepDue.length}
-          viewAllHref="/batch-cooking"
-          viewAllLabel="Batch cooking"
-          emptyText="No prep due. Nothing cooking today."
-          emptyHref="/batch-cooking"
-          emptyHrefLabel="View batch cooking"
-          hasRows={summary.prepDue.length > 0}
-        >
-          <ul className="space-y-2">
-            {summary.prepDue.slice(0, MAX_ROWS).map((prep) => (
-              <li key={`${prep.planId}-${prep.task}-${prep.order}`} className="text-sm">
-                <span className="text-foreground">{prep.task}</span>
-                <span className="tabular-nums text-muted-foreground">
-                  {' '}
-                  — “{prep.planName}” · {formatDateKey(prep.cookingDateKey)}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {summary.prepDue.length > MAX_ROWS && (
-            <p className="mt-3 text-sm text-muted-foreground">
-              …and {summary.prepDue.length - MAX_ROWS} more prep tasks.
-            </p>
-          )}
-        </SectionCard>
-
-        {/* Active leftovers */}
-        <SectionCard
-          icon={Refrigerator}
-          title="Active leftovers"
-          count={summary.leftovers.length}
-          viewAllHref="/batch-cooking"
-          viewAllLabel="Batch cooking"
-          emptyText="No batch-cooked leftovers still good."
-          emptyHref="/batch-cooking"
-          emptyHrefLabel="View batch cooking"
-          hasRows={summary.leftovers.length > 0}
-        >
-          <ul className="space-y-2">
-            {summary.leftovers.slice(0, MAX_ROWS).map((leftover) => (
-              <li key={leftover.planId} className="flex items-center justify-between gap-2 text-sm">
-                <Link
-                  to={leftover.recipeId ? `/recipes/${leftover.recipeId}` : '/batch-cooking'}
-                  className="text-foreground hover:underline"
-                >
-                  {leftover.recipeTitle}
-                </Link>
-                <span className="tabular-nums text-muted-foreground">
-                  Use by {formatDateKey(leftover.useByKey)} (
-                  {leftover.daysRemaining === 0 ? 'today' : `${leftover.daysRemaining}d left`})
-                </span>
-              </li>
-            ))}
-          </ul>
-          {summary.leftovers.length > MAX_ROWS && (
-            <p className="mt-3 text-sm text-muted-foreground">
-              …and {summary.leftovers.length - MAX_ROWS} more leftovers.
-            </p>
-          )}
-        </SectionCard>
-
-        {/* Low stock */}
-        <SectionCard
-          icon={ShoppingBasket}
-          title="Low stock"
-          count={summary.lowStock.length}
-          viewAllHref="/pantry"
-          viewAllLabel="Pantry"
-          emptyText="Nothing flagged low stock."
-          emptyHref="/pantry"
-          emptyHrefLabel="View pantry"
-          hasRows={summary.lowStock.length > 0}
-          footer={
-            <p className="mt-4 border-t border-border pt-3 text-sm text-muted-foreground">
-              {summary.activeShoppingLists.length > 0 ? (
-                <>
-                  {summary.activeShoppingLists.reduce((sum, list) => sum + list.uncheckedCount, 0)}{' '}
-                  items left on {summary.activeShoppingLists.length} shopping list
-                  {summary.activeShoppingLists.length === 1 ? '' : 's'}.{' '}
-                </>
-              ) : (
-                <>No active shopping lists. </>
-              )}
-              <Link to="/shopping-lists" className="font-medium text-primary hover:underline">
-                View shopping lists
-              </Link>
-            </p>
-          }
-        >
-          <ul className="space-y-2">
-            {summary.lowStock.slice(0, MAX_ROWS).map((item) => (
-              <li key={item.id} className="text-sm text-foreground">
-                {item.name} — {item.quantity} {item.unit} left
-              </li>
-            ))}
-          </ul>
-          {summary.lowStock.length > MAX_ROWS && (
-            <p className="mt-3 text-sm text-muted-foreground">
-              …and {summary.lowStock.length - MAX_ROWS} more low-stock items.
-            </p>
-          )}
-        </SectionCard>
-
-        {/* Upcoming */}
-        <SectionCard
-          icon={CalendarDays}
-          title="Coming up"
-          count={summary.nextPlannedMeal ? 1 : 0}
-          viewAllHref="/meal-plans"
-          viewAllLabel="Meal plans"
-          emptyText="No upcoming meals planned."
-          emptyHref="/meal-plans/new"
-          emptyHrefLabel="Plan a meal"
-          hasRows={summary.nextPlannedMeal !== null}
-        >
-          {summary.nextPlannedMeal && (
-            <Link
-              to={
-                summary.nextPlannedMeal.recipeId
-                  ? `/recipes/${summary.nextPlannedMeal.recipeId}`
-                  : `/meal-plans/${summary.nextPlannedMeal.planId}`
-              }
-              className="block rounded-md border border-border p-3 transition-colors hover:bg-muted/40 focus:outline-none focus:ring-2 focus:ring-primary"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-foreground">
-                  {summary.nextPlannedMeal.recipeTitle ?? 'Planned meal'}
-                </span>
-                <span className="text-xs font-medium capitalize text-muted-foreground">
-                  {summary.nextPlannedMeal.mealType}
-                </span>
-              </div>
-              <div className="mt-1 text-sm tabular-nums text-muted-foreground">
-                {formatDateKey(summary.nextPlannedMeal.dateKey)} · in “
-                {summary.nextPlannedMeal.planName}”
-              </div>
-            </Link>
-          )}
-        </SectionCard>
+        {activeLayout.map((sectionId) => (
+          sections[sectionId] ? sections[sectionId] : null
+        ))}
       </div>
 
       <p className="mt-6 text-sm text-muted-foreground">
         Read-only view — changes happen on the pantry, meal plan, and batch cooking pages.
       </p>
+
+      <DashboardLayoutEditor
+        isOpen={isEditingLayout}
+        onClose={() => setIsEditingLayout(false)}
+        currentLayout={layout}
+        onSave={(newLayout) => {
+          setLayout(newLayout);
+          setIsEditingLayout(false);
+        }}
+      />
     </div>
   );
 }

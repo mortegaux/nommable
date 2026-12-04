@@ -13,6 +13,7 @@ export interface UpdatePreferencesDto {
   householdSize?: number;
   spiceTolerance?: 'none' | 'mild' | 'medium' | 'hot' | 'very-hot';
   budgetLevel?: 'budget' | 'moderate' | 'splurge';
+  dashboardLayout?: string[];
 }
 
 export class PreferencesService {
@@ -22,16 +23,14 @@ export class PreferencesService {
     this.preferencesRepo = AppDataSource.getRepository(UserPreferences);
   }
 
-  async getPreferences(): Promise<UserPreferences | null> {
-    const preferences = await this.preferencesRepo.findOne({
-      where: {},
+  async getPreferences(userId: string): Promise<UserPreferences | null> {
+    return this.preferencesRepo.findOne({
+      where: { userId },
     });
-
-    return preferences;
   }
 
   async getOrCreatePreferences(userId: string): Promise<UserPreferences> {
-    let preferences = await this.getPreferences();
+    let preferences = await this.getPreferences(userId);
 
     if (!preferences) {
       preferences = this.preferencesRepo.create({
@@ -48,13 +47,12 @@ export class PreferencesService {
     return preferences;
   }
 
-  async updatePreferences(
-    dto: UpdatePreferencesDto
-  ): Promise<UserPreferences> {
-    let preferences = await this.getPreferences();
+  async updatePreferences(userId: string, dto: UpdatePreferencesDto): Promise<UserPreferences> {
+    let preferences = await this.getPreferences(userId);
 
     if (!preferences) {
       preferences = this.preferencesRepo.create({
+        userId,
         ...dto,
       });
     } else {
@@ -66,15 +64,15 @@ export class PreferencesService {
     return preferences;
   }
 
-  async deletePreferences(): Promise<void> {
-    const preferences = await this.getPreferences();
+  async deletePreferences(userId: string): Promise<void> {
+    const preferences = await this.getPreferences(userId);
     if (preferences) {
       await this.preferencesRepo.remove(preferences);
     }
   }
 
-  // Check if a recipe matches preferences
   async checkRecipeCompatibility(
+    userId: string,
     recipeTags: string[],
     recipeIngredients: string[]
   ): Promise<{
@@ -82,7 +80,7 @@ export class PreferencesService {
     warnings: string[];
     matches: string[];
   }> {
-    const preferences = await this.getPreferences();
+    const preferences = await this.getPreferences(userId);
 
     if (!preferences) {
       return { isCompatible: true, warnings: [], matches: [] };
@@ -91,7 +89,6 @@ export class PreferencesService {
     const warnings: string[] = [];
     const matches: string[] = [];
 
-    // Check allergies (critical)
     if (preferences.allergies && preferences.allergies.length > 0) {
       const allergyMatches = preferences.allergies.filter((allergen) =>
         recipeIngredients.some((ing) =>
@@ -104,7 +101,6 @@ export class PreferencesService {
       }
     }
 
-    // Check dietary restrictions
     if (preferences.dietaryRestrictions && preferences.dietaryRestrictions.length > 0) {
       const restrictionMatches = preferences.dietaryRestrictions.filter(
         (restriction) =>
@@ -116,7 +112,6 @@ export class PreferencesService {
       if (restrictionMatches.length > 0) {
         matches.push(`✓ Matches dietary needs: ${restrictionMatches.join(', ')}`);
       } else {
-        // Recipe doesn't have tags indicating it meets restrictions
         const restrictionWarnings = preferences.dietaryRestrictions.filter(
           (restriction) =>
             !recipeTags.some((tag) =>
@@ -131,7 +126,6 @@ export class PreferencesService {
       }
     }
 
-    // Check dislikes
     if (preferences.dislikes && preferences.dislikes.length > 0) {
       const dislikeMatches = preferences.dislikes.filter((dislike) =>
         recipeIngredients.some((ing) =>
@@ -144,7 +138,6 @@ export class PreferencesService {
       }
     }
 
-    // Check favorites
     if (preferences.favorites && preferences.favorites.length > 0) {
       const favoriteMatches = preferences.favorites.filter((favorite) =>
         recipeIngredients.some((ing) =>

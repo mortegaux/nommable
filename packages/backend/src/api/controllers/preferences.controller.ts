@@ -10,7 +10,12 @@ export const getPreferences = async (
   next: NextFunction
 ) => {
   try {
-    const preferences = await preferencesService.getOrCreatePreferences(req.userId!);
+    const userId = req.userId;
+    if (!userId) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    const preferences = await preferencesService.getOrCreatePreferences(userId);
 
     res.json(preferences);
   } catch (error) {
@@ -24,9 +29,14 @@ export const updatePreferences = async (
   next: NextFunction
 ) => {
   try {
+    const userId = req.userId;
+    if (!userId) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
     const dto = req.body;
 
-    const preferences = await preferencesService.updatePreferences(dto);
+    const preferences = await preferencesService.updatePreferences(userId, dto);
 
     res.json(preferences);
   } catch (error) {
@@ -40,7 +50,12 @@ export const deletePreferences = async (
   next: NextFunction
 ) => {
   try {
-    await preferencesService.deletePreferences();
+    const userId = req.userId;
+    if (!userId) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    await preferencesService.deletePreferences(userId);
 
     res.status(204).send();
   } catch (error) {
@@ -54,9 +69,15 @@ export const checkRecipeCompatibility = async (
   next: NextFunction
 ) => {
   try {
+    const userId = req.userId;
+    if (!userId) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
     const { recipeTags, recipeIngredients } = req.body;
 
     const result = await preferencesService.checkRecipeCompatibility(
+      userId,
       recipeTags || [],
       recipeIngredients || []
     );

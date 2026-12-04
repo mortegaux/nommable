@@ -61,6 +61,10 @@ export class UserPreferences {
   @Column({ type: 'varchar', length: 20, nullable: true })
   budgetLevel?: 'budget' | 'moderate' | 'splurge';
 
+  // Dashboard layout order and visibility
+  @Column('simple-array', { nullable: true })
+  dashboardLayout?: string[];
+
   @CreateDateColumn()
   createdAt!: Date;
 

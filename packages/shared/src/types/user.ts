@@ -37,7 +37,6 @@ export interface AuthResponse {
 export interface UserInvitation {
   id: string;
   email: string;
-  invitedBy: string;
   role: UserRole;
   token: string;
   expiresAt: Date;
@@ -53,14 +52,12 @@ export interface UserInvitationResponse {
   inviteUrl: string;
   expiresAt: string | Date;
   createdAt: string | Date;
-  isExpired?: boolean;
   emailSent?: boolean;
   emailStatus?: string;
 }
 
 export interface AdminResetPasswordResponse {
   message: string;
-  temporaryPassword: string;
   user: {
     id: string;
     email: string;
@@ -109,4 +106,36 @@ export interface UpdateEmailDto {
 export interface UpdateProfileDto {
   firstName?: string;
   lastName?: string;
+}
+
+export interface UserPreferences {
+  id: string;
+  userId: string;
+  dietaryRestrictions?: string[];
+  allergies?: string[];
+  dislikes?: string[];
+  favorites?: string[];
+  preferredCuisines?: string[];
+  skillLevel?: 'beginner' | 'intermediate' | 'advanced';
+  maxCookingTime?: number;
+  householdSize?: number;
+  spiceTolerance?: 'none' | 'mild' | 'medium' | 'hot' | 'very-hot';
+  budgetLevel?: 'budget' | 'moderate' | 'splurge';
+  dashboardLayout?: string[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface UpdateUserPreferencesDto {
+  dietaryRestrictions?: string[];
+  allergies?: string[];
+  dislikes?: string[];
+  favorites?: string[];
+  preferredCuisines?: string[];
+  skillLevel?: 'beginner' | 'intermediate' | 'advanced';
+  maxCookingTime?: number;
+  householdSize?: number;
+  spiceTolerance?: 'none' | 'mild' | 'medium' | 'hot' | 'very-hot';
+  budgetLevel?: 'budget' | 'moderate' | 'splurge';
+  dashboardLayout?: string[];
 }
