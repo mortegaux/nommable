@@ -1,9 +1,28 @@
 import { Router } from 'express';
 import { MealPlanController } from '../controllers/meal-plan.controller';
-import { authMiddleware } from '../middleware';
+import { authMiddleware, AuthRequest } from '../middleware';
+import { ApiTokenService } from '../../services/auth/api-token.service';
 
 const router = Router();
 const controller = new MealPlanController();
+
+// Subscribable iCal feed supports `?token=nom_...` for calendar clients that cannot send headers.
+const feedAuthMiddleware = async (req: AuthRequest, res: any, next: any) => {
+  const queryToken = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+  if (queryToken) {
+    const tokenUser = await ApiTokenService.verifyToken(queryToken);
+    if (!tokenUser) {
+      return res.status(401).json({ error: 'Invalid or expired API token' });
+    }
+    req.userId = tokenUser.id;
+    req.userRole = tokenUser.role;
+    return next();
+  }
+  return authMiddleware(req, res, next);
+};
+
+router.get('/feed.ics', feedAuthMiddleware, controller.calendarFeed.bind(controller));
+router.get('/:id/feed.ics', feedAuthMiddleware, controller.calendarFeed.bind(controller));
 
 router.use(authMiddleware);
 

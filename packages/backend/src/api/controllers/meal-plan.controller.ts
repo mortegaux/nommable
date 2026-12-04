@@ -212,6 +212,22 @@ export class MealPlanController {
     }
   }
 
+  async calendarFeed(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const baseUrl = `${req.protocol}://${req.get('host') || 'localhost'}`;
+      const icsContent = await CalendarExportService.exportUserFeedToICS(req.userId!, {
+        mealPlanId: req.params.id,
+        baseUrl,
+      });
+
+      res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.send(icsContent);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async generatePreview(req: AuthRequest, res: Response, _next: NextFunction) {
     try {
       const request: MealPlanGenerateRequest = req.body;

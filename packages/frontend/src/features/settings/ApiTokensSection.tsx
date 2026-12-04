@@ -11,6 +11,7 @@ export function ApiTokensSection() {
   const [creating, setCreating] = useState(false);
   const [newRawToken, setNewRawToken] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedFeed, setCopiedFeed] = useState(false);
 
   const loadTokens = async () => {
     try {
@@ -69,6 +70,14 @@ export function ApiTokensSection() {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const handleCopyFeed = async () => {
+    if (!newRawToken) return;
+    const feedUrl = `${window.location.origin}/api/meal-plans/feed.ics?token=${encodeURIComponent(newRawToken)}`;
+    await navigator.clipboard.writeText(feedUrl);
+    setCopiedFeed(true);
+    setTimeout(() => setCopiedFeed(false), 2000);
+  };
+
   return (
     <div className="space-y-6">
       <section className="rounded-lg border border-border bg-card p-6 space-y-4">
@@ -106,6 +115,14 @@ export function ApiTokensSection() {
               >
                 {copied ? <Check className="h-4 w-4 text-primary" /> : <Copy className="h-4 w-4" />}
                 {copied ? 'Copied' : 'Copy'}
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyFeed}
+                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-accent"
+              >
+                {copiedFeed ? <Check className="h-4 w-4 text-primary" /> : <Copy className="h-4 w-4" />}
+                {copiedFeed ? 'Feed copied' : 'Copy iCal URL'}
               </button>
             </div>
           </div>
