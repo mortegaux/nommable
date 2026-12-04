@@ -10,6 +10,7 @@ import {
 } from '@nommable/shared';
 import { AppError } from '../../api/middleware';
 import { SystemSettingsService } from '../settings/system-settings.service';
+import { ingredientNormalizationService } from '../pantry/ingredient-normalization.service';
 
 export class ShoppingListService {
   private shoppingListRepo: Repository<ShoppingList>;
@@ -31,22 +32,46 @@ export class ShoppingListService {
 
     await this.shoppingListRepo.save(shoppingList);
 
-    // Create items
     if (dto.items?.length) {
-      const items = dto.items.map((item) =>
-        this.shoppingListItemRepo.create({
-          shoppingListId: shoppingList.id,
-          name: item.name,
-          quantity: item.quantity,
-          unit: item.unit,
-          category: item.category,
-          checked: item.checked || false,
-          notes: item.notes,
-          recipeId: item.recipeId,
-          order: item.order,
-        })
-      );
-      await this.shoppingListItemRepo.save(items);
+      const finalItems: ShoppingListItem[] = [];
+      
+      for (const itemDto of dto.items) {
+        const normalizedName = ingredientNormalizationService.normalizeName(itemDto.name);
+        const normalizedUnit = ingredientNormalizationService.normalizeUnit(itemDto.unit || 'piece');
+
+        const existingItem = finalItems.find(i => 
+          ingredientNormalizationService.normalizeName(i.name) === normalizedName
+        );
+
+        if (existingItem) {
+          const mergedQty = ingredientNormalizationService.calculateMergedQuantity(
+            existingItem.quantity,
+            existingItem.unit,
+            itemDto.quantity ?? 1,
+            itemDto.unit || 'piece'
+          );
+
+          if (mergedQty !== null) {
+            existingItem.quantity = mergedQty;
+            continue;
+          }
+        }
+
+        finalItems.push(
+          this.shoppingListItemRepo.create({
+            shoppingListId: shoppingList.id,
+            name: itemDto.name,
+            quantity: itemDto.quantity ?? 1,
+            unit: itemDto.unit || 'piece',
+            category: itemDto.category,
+            checked: itemDto.checked || false,
+            notes: itemDto.notes,
+            recipeId: itemDto.recipeId,
+            order: itemDto.order,
+          })
+        );
+      }
+      await this.shoppingListItemRepo.save(finalItems);
     }
 
     return this.findById(shoppingList.id, userId);
@@ -54,7 +79,6 @@ export class ShoppingListService {
 
   async createFromMealPlan(userId: string, mealPlanId: string): Promise<ShoppingList> {
     const sharedMealPlans = await SystemSettingsService.isSharedMealPlansEnabled();
-    // Verify meal plan exists
     const mealPlan = await this.mealPlanRepo.findOne({
       where: sharedMealPlans ? { id: mealPlanId } : { id: mealPlanId, userId },
       relations: ['meals', 'meals.recipe', 'meals.recipe.ingredients'],
@@ -64,7 +88,6 @@ export class ShoppingListService {
       throw new AppError(404, 'Meal plan not found');
     }
 
-    // Create shopping list
     const shoppingList = this.shoppingListRepo.create({
       userId,
       name: `Shopping List for ${mealPlan.name}`,
@@ -73,7 +96,6 @@ export class ShoppingListService {
 
     await this.shoppingListRepo.save(shoppingList);
 
-    // Aggregate ingredients from all recipes in the meal plan
     const ingredientMap = new Map<string, { quantity: number; unit: string; recipeId: string }>();
 
     for (const meal of mealPlan.meals) {
@@ -82,22 +104,24 @@ export class ShoppingListService {
       const servingMultiplier = meal.servings / (meal.recipe.servings || 1);
 
       for (const ing of meal.recipe.ingredients) {
-        const key = `${ing.name.toLowerCase()}-${ing.unit || ''}`;
+        const normalizedName = ingredientNormalizationService.normalizeName(ing.name);
+        const normalizedUnit = ingredientNormalizationService.normalizeUnit(ing.unit || 'piece');
+        const key = `${normalizedName}-${normalizedUnit}`;
+        
         const existing = ingredientMap.get(key);
 
-        if (existing && existing.unit === ing.unit) {
-          existing.quantity += (ing.quantity || 0) * servingMultiplier;
+        if (existing) {
+          existing.quantity += ((ing.quantity || 0) * servingMultiplier);
         } else {
           ingredientMap.set(key, {
             quantity: (ing.quantity || 0) * servingMultiplier,
-            unit: ing.unit || '',
+            unit: normalizedUnit,
             recipeId: meal.recipe.id,
           });
         }
       }
     }
 
-    // Create shopping list items
     const items: ShoppingListItem[] = [];
     let order = 0;
 
@@ -107,7 +131,7 @@ export class ShoppingListService {
         this.shoppingListItemRepo.create({
           shoppingListId: shoppingList.id,
           name,
-          quantity: Math.round(data.quantity * 100) / 100, // Round to 2 decimals
+          quantity: Math.round(data.quantity * 100) / 100,
           unit: data.unit,
           checked: false,
           recipeId: data.recipeId,
@@ -193,27 +217,48 @@ export class ShoppingListService {
 
     await this.shoppingListRepo.save(shoppingList);
 
-    // Update items if provided
     if (dto.items !== undefined) {
-      // Delete old items
       await this.shoppingListItemRepo.delete({ shoppingListId: id });
 
-      // Create new items
       if (dto.items.length) {
-        const items = dto.items.map((item) =>
-          this.shoppingListItemRepo.create({
-            shoppingListId: id,
-            name: item.name,
-            quantity: item.quantity,
-            unit: item.unit,
-            category: item.category,
-            checked: item.checked || false,
-            notes: item.notes,
-            recipeId: item.recipeId,
-            order: item.order,
-          })
-        );
-        await this.shoppingListItemRepo.save(items);
+        const finalItems: ShoppingListItem[] = [];
+        for (const itemDto of dto.items) {
+          const normalizedName = ingredientNormalizationService.normalizeName(itemDto.name);
+          const normalizedUnit = ingredientNormalizationService.normalizeUnit(itemDto.unit || 'piece');
+
+          const existingItem = finalItems.find(i => 
+            ingredientNormalizationService.normalizeName(i.name) === normalizedName
+          );
+
+          if (existingItem) {
+            const mergedQty = ingredientNormalizationService.calculateMergedQuantity(
+              existingItem.quantity,
+              existingItem.unit,
+              itemDto.quantity ?? 1,
+              itemDto.unit || 'piece'
+            );
+
+            if (mergedQty !== null) {
+              existingItem.quantity = mergedQty;
+              continue;
+            }
+          }
+
+          finalItems.push(
+            this.shoppingListItemRepo.create({
+              shoppingListId: id,
+              name: itemDto.name,
+              quantity: itemDto.quantity ?? 1,
+              unit: itemDto.unit || 'piece',
+              category: itemDto.category,
+              checked: itemDto.checked || false,
+              notes: itemDto.notes,
+              recipeId: itemDto.recipeId,
+              order: itemDto.order,
+            })
+          );
+        }
+        await this.shoppingListItemRepo.save(finalItems);
       }
     }
 

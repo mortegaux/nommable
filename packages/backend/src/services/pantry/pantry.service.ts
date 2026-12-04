@@ -7,6 +7,7 @@ import type {
   PantryLocationInfo,
 } from '@nommable/shared';
 import { SystemSettingsService } from '../settings/system-settings.service';
+import { ingredientNormalizationService } from './ingredient-normalization.service';
 
 const DEFAULT_LOCATIONS = [
   'Pantry',
@@ -69,6 +70,37 @@ export class PantryService {
   }
 
   async createItem(userId: string, data: PantryItemCreateDto): Promise<PantryItem> {
+    const sharedPantry = await SystemSettingsService.isSharedPantryEnabled();
+    
+    // Normalization & Merging logic
+    const normalizedName = ingredientNormalizationService.normalizeName(data.name);
+    const normalizedUnit = ingredientNormalizationService.normalizeUnit(data.unit);
+
+    const existingItems = await this.pantryRepo.find({
+      where: sharedPantry ? {} : { userId },
+    });
+
+    for (const item of existingItems) {
+      const itemNormalizedName = ingredientNormalizationService.normalizeName(item.name);
+      if (itemNormalizedName === normalizedName) {
+        const mergedQty = ingredientNormalizationService.calculateMergedQuantity(
+          item.quantity,
+          item.unit,
+          data.quantity,
+          data.unit
+        );
+
+        if (mergedQty !== null) {
+          item.quantity = mergedQty;
+          // Auto-update low stock status
+          if (item.quantity <= 1) {
+            item.isLowStock = true;
+          }
+          return this.pantryRepo.save(item);
+        }
+      }
+    }
+
     const item = this.pantryRepo.create({
       ...data,
       userId,
@@ -199,7 +231,7 @@ export class PantryService {
     const existing = await AppDataSource.query(
       sharedPantry
         ? `SELECT "id", "name", "is_default" FROM "pantry_locations" WHERE LOWER("name") = LOWER(?) LIMIT 1`
-        : `SELECT "id", "name", "is_default" FROM "pantry_locations" WHERE LOWER("name") = LOWER(?) AND ("user_id" IS NULL OR "user_id" = ?) LIMIT 1`,
+        : `SELECT "id", "name", "is_//default" FROM "pantry_locations" WHERE LOWER("name") = LOWER(?) AND ("user_id" IS NULL OR "user_id" = ?) LIMIT 1`,
       sharedPantry ? [name] : [name, userId]
     );
 
@@ -298,4 +330,3 @@ export class PantryService {
     return { success: true };
   }
 }
-
