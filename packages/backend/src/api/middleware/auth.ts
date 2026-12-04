@@ -3,6 +3,7 @@ import { auth } from '../../lib/auth';
 import { AppDataSource } from '../../db/data-source';
 import { User } from '../../db/entities';
 import { UserRole } from '@nommable/shared';
+import { ApiTokenService } from '../../services/auth/api-token.service';
 
 export interface AuthRequest extends Request {
   userId?: string;
@@ -33,6 +34,21 @@ export const authMiddleware = async (
   next: NextFunction
 ) => {
   try {
+    // Support Personal API Tokens (`Authorization: Bearer nom_...`) for external integrations.
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const rawToken = authHeader.slice('Bearer '.length).trim();
+      if (ApiTokenService.isApiTokenFormat(rawToken)) {
+        const tokenUser = await ApiTokenService.verifyToken(rawToken);
+        if (!tokenUser) {
+          return res.status(401).json({ error: 'Invalid or expired API token' });
+        }
+        req.userId = tokenUser.id;
+        req.userRole = tokenUser.role;
+        return next();
+      }
+    }
+
     const session = await auth.api.getSession({
       headers: toAuthHeaders(req),
     });

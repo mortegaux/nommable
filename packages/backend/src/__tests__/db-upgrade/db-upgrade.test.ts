@@ -66,9 +66,17 @@ describe.each(UPGRADE_BASELINES)('upgrade from $version', ({ version }) => {
         const currentNames = AppDataSource.migrations.map((m) => m.name).sort();
         expect(applied.map((r) => r.name)).toEqual(currentNames);
 
-        // (b) Data survives: row counts identical in every data table.
+        // (b) Data survives: row counts identical in every pre-existing data table,
+        // and any newly added tables start empty.
         const after = readTableCounts(dbPath);
-        expect(dataCounts(after)).toEqual(dataCounts(before.counts));
+        const afterData = dataCounts(after);
+        const beforeData = dataCounts(before.counts);
+        expect(afterData).toMatchObject(beforeData);
+        for (const [table, count] of Object.entries(afterData)) {
+          if (!(table in beforeData)) {
+            expect(count).toBe(0);
+          }
+        }
 
         // (c) Schema matches: every expected table exists.
         const tables = (await dataSource.query(
@@ -127,7 +135,7 @@ describe.each(UPGRADE_BASELINES)('upgrade from $version', ({ version }) => {
       }
       const second = await upgradeWithCurrentMigrations(dbPath);
       try {
-        expect(dataCounts(readTableCounts(dbPath))).toEqual(dataCounts(before.counts));
+        expect(dataCounts(readTableCounts(dbPath))).toMatchObject(dataCounts(before.counts));
         const applied = (await second.query(
           `SELECT name FROM "migrations" ORDER BY name`,
         )) as Array<{ name: string }>;

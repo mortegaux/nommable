@@ -606,5 +606,22 @@ export const billingApi = {
     api.post<{ url: string }>('/billing/portal', { returnUrl }),
 };
 
+export interface ApiTokenRecord {
+  id: string;
+  name: string;
+  tokenPrefix: string;
+  lastUsedAt: string | null;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
+export const tokenApi = {
+  list: () => api.get<{ tokens: ApiTokenRecord[] }>('/tokens'),
+  create: (data: { name: string; expiresInDays?: number | null }) =>
+    api.post<{ token: string; record: ApiTokenRecord }>('/tokens', data),
+  revoke: (id: string) => api.delete<{ message: string }>(`/tokens/${id}`),
+};
+
 export default api;
 

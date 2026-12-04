@@ -20,3 +20,4 @@ export { RecipeCollection } from './RecipeCollection';
 export { RecipeCollectionItem } from './RecipeCollectionItem';
 export { RecipeView } from './RecipeView';
 export { FeedbackReport } from './FeedbackReport';
+export { ApiToken } from './ApiToken';

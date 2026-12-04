@@ -19,6 +19,7 @@ import feedbackRoutes from './feedback.routes';
 import setupRoutes from './setup.routes';
 import homeAssistantRoutes from './home-assistant.routes';
 import billingRoutes from './billing.routes';
+import apiTokenRoutes from './api-token.routes';
 
 const router = Router();
 
@@ -42,5 +43,6 @@ router.use('/collections', collectionRoutes);
 router.use('/feedback', feedbackRoutes);
 router.use('/home-assistant', homeAssistantRoutes);
 router.use('/billing', billingRoutes);
+router.use('/tokens', apiTokenRoutes);
 
 export default router;

@@ -10,8 +10,9 @@ import PreferencesPage from '@/features/preferences/PreferencesPage';
 import AISettingsPage from '@/features/ai/AISettingsPage';
 import UserAIKeySettings from './UserAIKeySettings';
 import { BillingSettingsSection } from '@/features/billing/BillingSettingsSection';
+import { ApiTokensSection } from './ApiTokensSection';
 
-type Tab = 'account' | 'preferences' | 'ai' | 'billing' | 'users' | 'email' | 'data' | 'system';
+type Tab = 'account' | 'preferences' | 'ai' | 'billing' | 'tokens' | 'users' | 'email' | 'data' | 'system';
 
 export default function SettingsPage() {
   const { user } = useAuthStore();
@@ -29,6 +30,7 @@ export default function SettingsPage() {
     { id: 'preferences' as Tab, label: 'Preferences', visible: true },
     { id: 'ai' as Tab, label: 'AI settings', visible: true },
     { id: 'billing' as Tab, label: 'Billing & Credits', visible: true },
+    { id: 'tokens' as Tab, label: 'API Tokens', visible: true },
     { id: 'users' as Tab, label: 'User management', visible: isAdmin },
     { id: 'email' as Tab, label: 'Email / SMTP', visible: isAdmin },
     { id: 'data' as Tab, label: 'Data management', visible: isAdmin },
@@ -84,6 +86,7 @@ export default function SettingsPage() {
             </div>
           )}
           {activeTab === 'billing' && <BillingSettingsSection />}
+          {activeTab === 'tokens' && <ApiTokensSection />}
           {activeTab === 'users' && isAdmin && <UserManagement />}
           {activeTab === 'email' && isAdmin && <EmailSettings />}
           {activeTab === 'data' && isAdmin && <DataManagement />}
