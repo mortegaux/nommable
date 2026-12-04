@@ -159,9 +159,32 @@ export default function MealPlanDashboard() {
   }
 
   const groupedMeals = groupMealsByDate();
-  const sortedDates = Object.keys(groupedMeals).sort(
-    (a, b) => new Date(a).getTime() - new Date(b).getTime()
-  );
+
+  // Build continuous day columns from startDate..endDate (falling back to meal dates)
+  const buildWeekDays = (): string[] => {
+    const start = parseLocalDate(mealPlan.startDate);
+    const end = parseLocalDate(mealPlan.endDate);
+    if (!Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime()) && end >= start) {
+      const days: string[] = [];
+      const cursor = new Date(start);
+      // Cap at 28 days so an unusually long plan still renders cleanly in 7-col week rows
+      while (cursor <= end && days.length < 28) {
+        const y = cursor.getFullYear();
+        const m = String(cursor.getMonth() + 1).padStart(2, '0');
+        const d = String(cursor.getDate()).padStart(2, '0');
+        days.push(`${y}-${m}-${d}`);
+        cursor.setDate(cursor.getDate() + 1);
+      }
+      // Ensure any out-of-range meal dates are also included
+      for (const key of Object.keys(groupedMeals)) {
+        if (!days.includes(key)) days.push(key);
+      }
+      return days.sort((a, b) => a.localeCompare(b));
+    }
+    return Object.keys(groupedMeals).sort((a, b) => a.localeCompare(b));
+  };
+
+  const weekDays = buildWeekDays();
   const nutrition = calculateNutritionSummary();
   const timeline = calculatePrepTimeline();
   const leftovers = findLeftovers();
@@ -209,88 +232,76 @@ export default function MealPlanDashboard() {
         }
       />
 
-      {/* Summary Cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 mb-6">
-        {/* Total Meals Card */}
-        <div className="bg-card rounded-lg border border-border p-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-muted-foreground">Total meals</p>
-              <p className="text-2xl font-medium tabular-nums text-foreground">{mealPlan.meals.length}</p>
-            </div>
-            <UtensilsCrossed className="h-6 w-6 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
+      {/* Compact Summary + Inline Nutrition Strip */}
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4 mb-4">
+        <div className="bg-card rounded-lg border border-border p-3.5 shadow-sm flex items-center justify-between">
+          <div>
+            <p className="text-xs text-muted-foreground">Total meals</p>
+            <p className="text-xl font-medium tabular-nums text-foreground">{mealPlan.meals.length}</p>
           </div>
+          <UtensilsCrossed className="h-5 w-5 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
         </div>
 
-        {/* Prep Time Card */}
-        <div className="bg-card rounded-lg border border-border p-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-muted-foreground">Total prep time</p>
-              <p className="text-2xl font-medium font-mono tabular-nums text-foreground">{timeline.totalPrepTime}m</p>
-            </div>
-            <Clock className="h-6 w-6 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
+        <div className="bg-card rounded-lg border border-border p-3.5 shadow-sm flex items-center justify-between">
+          <div>
+            <p className="text-xs text-muted-foreground">Total prep time</p>
+            <p className="text-xl font-medium font-mono tabular-nums text-foreground">{timeline.totalPrepTime}m</p>
           </div>
+          <Clock className="h-5 w-5 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
         </div>
 
-        {/* Cook Time Card */}
-        <div className="bg-card rounded-lg border border-border p-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-muted-foreground">Total cook time</p>
-              <p className="text-2xl font-medium font-mono tabular-nums text-foreground">{timeline.totalCookTime}m</p>
-            </div>
-            <Flame className="h-6 w-6 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
+        <div className="bg-card rounded-lg border border-border p-3.5 shadow-sm flex items-center justify-between">
+          <div>
+            <p className="text-xs text-muted-foreground">Total cook time</p>
+            <p className="text-xl font-medium font-mono tabular-nums text-foreground">{timeline.totalCookTime}m</p>
           </div>
+          <Flame className="h-5 w-5 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
         </div>
 
-        {/* Avg Calories Card */}
         {nutrition && (
-          <div className="bg-card rounded-lg border border-border p-4 shadow-sm">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Avg daily calories</p>
-                <p className="text-2xl font-medium tabular-nums text-foreground">{nutrition.avgCalories}</p>
-              </div>
-              <Flame className="h-6 w-6 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
+          <div className="bg-card rounded-lg border border-border p-3.5 shadow-sm flex items-center justify-between">
+            <div>
+              <p className="text-xs text-muted-foreground">Avg daily calories</p>
+              <p className="text-xl font-medium tabular-nums text-foreground">{nutrition.avgCalories}</p>
             </div>
+            <Flame className="h-5 w-5 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
           </div>
         )}
       </div>
 
-      {/* Nutrition Summary */}
       {nutrition && (
-        <div className="bg-card rounded-lg border border-border p-6 shadow-sm mb-6">
-          <h2 className="text-xl font-medium text-foreground mb-4">Nutrition overview</h2>
-          <div className="grid grid-cols-3 gap-6">
-            <div>
-              <p className="text-sm text-muted-foreground mb-1">Protein (avg/day)</p>
-              <p className="text-xl font-medium tabular-nums text-foreground">{nutrition.avgProtein}g</p>
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground mb-1">Carbs (avg/day)</p>
-              <p className="text-xl font-medium tabular-nums text-foreground">{nutrition.avgCarbs}g</p>
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground mb-1">Fat (avg/day)</p>
-              <p className="text-xl font-medium tabular-nums text-foreground">{nutrition.avgFat}g</p>
-            </div>
+        <div className="bg-card rounded-lg border border-border px-4 py-2.5 shadow-sm mb-5 flex flex-wrap items-center justify-between gap-3 text-sm">
+          <span className="font-medium text-foreground">Nutrition overview (avg/day)</span>
+          <div className="flex flex-wrap items-center gap-5 tabular-nums">
+            <span>
+              <span className="text-muted-foreground">Protein:</span>{' '}
+              <strong className="font-medium text-foreground">{nutrition.avgProtein}g</strong>
+            </span>
+            <span>
+              <span className="text-muted-foreground">Carbs:</span>{' '}
+              <strong className="font-medium text-foreground">{nutrition.avgCarbs}g</strong>
+            </span>
+            <span>
+              <span className="text-muted-foreground">Fat:</span>{' '}
+              <strong className="font-medium text-foreground">{nutrition.avgFat}g</strong>
+            </span>
           </div>
-          <p className="text-xs text-muted-foreground mt-4">
-            * Nutrition values are estimates based on recipe data
-          </p>
         </div>
       )}
 
-      {/* Weekly Calendar View */}
-      <div className="bg-card rounded-lg border border-border p-6 shadow-sm">
-        <h2 className="text-xl font-medium text-foreground mb-4">Weekly schedule</h2>
+      {/* Weekly Calendar Grid (7 columns on desktop, stacked/2-col on mobile/tablet) */}
+      <div className="bg-card rounded-lg border border-border p-4 sm:p-5 shadow-sm">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-lg font-medium text-foreground">Weekly schedule</h2>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {weekDays.length} {weekDays.length === 1 ? 'day' : 'days'}
+          </span>
+        </div>
 
-        <div className="space-y-6">
-          {sortedDates.map(dateKey => {
-            // Entries may carry an optional `[HH:MM]` time prefix in notes
-            // (see mealPlanEntry.ts); show timed entries first, chronologically.
-            const meals = groupedMeals[dateKey]
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">
+          {weekDays.map(dateKey => {
+            const dayDate = new Date(dateKey + 'T00:00:00');
+            const meals = (groupedMeals[dateKey] || [])
               .map((meal) => ({ meal, ...decodeEntryNotes(meal.notes) }))
               .sort((a, b) =>
                 compareEntries(
@@ -300,80 +311,98 @@ export default function MealPlanDashboard() {
               );
 
             return (
-              <div key={dateKey} className="border-l border-border pl-4">
-                <h3 className="text-base font-medium tabular-nums text-foreground mb-3">
-                  {new Date(dateKey + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
-                </h3>
+              <div
+                key={dateKey}
+                data-testid={`day-column-${dateKey}`}
+                className="flex flex-col rounded-lg border border-border bg-muted/20 p-2.5 min-h-[140px]"
+              >
+                <div className="flex items-center justify-between pb-2 mb-2 border-b border-border">
+                  <div>
+                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {dayDate.toLocaleDateString(undefined, { weekday: 'short' })}
+                    </p>
+                    <p className="text-sm font-medium tabular-nums text-foreground">
+                      {dayDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                    </p>
+                  </div>
+                  {meals.length > 0 && (
+                    <span className="text-xs tabular-nums rounded-full bg-background border border-border px-2 py-0.5 text-muted-foreground">
+                      {meals.length}
+                    </span>
+                  )}
+                </div>
 
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  {meals.map(({ meal, time, notes }) => {
-                    const config = MEAL_TYPE_CONFIG[resolveMealType(meal.mealType)];
-                    const isLeftover = meal.recipe && leftovers[meal.recipe.id] > 1;
+                {meals.length === 0 ? (
+                  <p className="text-xs text-muted-foreground/70 italic py-4 text-center my-auto">
+                    No meals
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {meals.map(({ meal, time, notes }) => {
+                      const config = MEAL_TYPE_CONFIG[resolveMealType(meal.mealType)];
+                      const isLeftover = meal.recipe && leftovers[meal.recipe.id] > 1;
 
-                    return (
-                      <Link
-                        key={meal.id}
-                        to={meal.recipe ? `/recipes/${meal.recipe.id}` : '#'}
-                        className="block rounded-lg border border-border bg-card p-3 transition-colors focus:outline-none focus:ring-2 focus:ring-primary"
-                      >
-                        {/* Meal Type Header */}
-                        <div className="flex items-center gap-2 mb-2">
-                          <span className={`h-2 w-2 rounded-full ${config.dot}`} aria-hidden="true" />
-                          <span className="text-xs font-medium text-muted-foreground">
-                            {config.label}
-                          </span>
+                      return (
+                        <Link
+                          key={meal.id}
+                          to={meal.recipe ? `/recipes/${meal.recipe.id}` : '#'}
+                          className="block rounded-md border border-border bg-card p-2.5 hover:border-primary/50 transition-colors focus:outline-none focus:ring-2 focus:ring-primary"
+                        >
+                          <div className="flex items-center gap-1.5 mb-1.5">
+                            <span className={`h-2 w-2 rounded-full shrink-0 ${config.dot}`} aria-hidden="true" />
+                            <span className="text-xs font-medium text-muted-foreground truncate">
+                              {config.label}
+                            </span>
+                            {isLeftover && (
+                              <span
+                                className="ml-auto text-xs bg-accent/20 text-accent-foreground px-1 py-0.5 rounded flex items-center"
+                                title="Recipe appears multiple times this week"
+                              >
+                                <Recycle className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
+                              </span>
+                            )}
+                          </div>
+
                           {time && (
-                            <span className="inline-flex items-center gap-1 font-mono text-xs tabular-nums text-muted-foreground">
+                            <p className="inline-flex items-center gap-1 font-mono text-xs tabular-nums text-muted-foreground mb-1">
                               <Clock className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
                               {formatTimeForDisplay(time)}
-                            </span>
+                            </p>
                           )}
-                          {isLeftover && (
-                            <span
-                              className="ml-auto text-xs bg-accent/20 text-accent-foreground px-1.5 py-0.5 rounded flex items-center gap-1"
-                              title="Recipe appears multiple times this week"
-                            >
-                              <Recycle className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
-                            </span>
+
+                          {meal.recipe?.imageUrl && (
+                            <img
+                              src={meal.recipe.imageUrl}
+                              alt={meal.recipe.title}
+                              className="w-full h-16 object-cover rounded mb-1.5"
+                            />
                           )}
-                        </div>
 
-                        {/* Recipe Image */}
-                        {meal.recipe?.imageUrl && (
-                          <img
-                            src={meal.recipe.imageUrl}
-                            alt={meal.recipe.title}
-                            className="w-full h-24 object-cover rounded mb-2"
-                          />
-                        )}
-
-                        {/* Recipe Title */}
-                        {meal.recipe && (
-                          <p className="font-medium text-foreground text-sm line-clamp-2 mb-1">
-                            {meal.recipe.title}
-                          </p>
-                        )}
-
-                        {/* Servings and Time */}
-                        <div className="flex items-center justify-between text-xs text-muted-foreground">
-                          <span>{meal.servings} servings</span>
-                          {meal.recipe && (meal.recipe.prepTime || meal.recipe.cookTime) && (
-                            <span>
-                              {(meal.recipe.prepTime || 0) + (meal.recipe.cookTime || 0)} min
-                            </span>
+                          {meal.recipe && (
+                            <p className="font-medium text-foreground text-xs leading-snug line-clamp-2 mb-1">
+                              {meal.recipe.title}
+                            </p>
                           )}
-                        </div>
 
-                        {/* Notes (time prefix already stripped by decodeEntryNotes) */}
-                        {notes && (
-                          <p className="text-xs text-muted-foreground mt-2">
-                            {notes}
-                          </p>
-                        )}
-                      </Link>
-                    );
-                  })}
-                </div>
+                          <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
+                            <span>{meal.servings} srv</span>
+                            {meal.recipe && (meal.recipe.prepTime || meal.recipe.cookTime) && (
+                              <span>
+                                {(meal.recipe.prepTime || 0) + (meal.recipe.cookTime || 0)}m
+                              </span>
+                            )}
+                          </div>
+
+                          {notes && (
+                            <p className="text-xs text-muted-foreground mt-1.5 line-clamp-2">
+                              {notes}
+                            </p>
+                          )}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             );
           })}
