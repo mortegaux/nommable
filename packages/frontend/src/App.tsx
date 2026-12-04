@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ToastHost } from '@/components/ToastHost';
 import { ConfirmHost } from '@/components/ConfirmHost';
 import { OutOfCreditsModal } from '@/components/OutOfCreditsModal';
+import { PWAUpdatePrompt } from '@/components/PWAUpdatePrompt';
 import { useAuthStore } from '@/store/auth.store';
 import { useBrandingStore } from '@/store/branding.store';
 
@@ -65,8 +66,6 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     return <Navigate to="/setup" replace />;
   }
 
-  // Transient /me failure (429 / 5xx / network): keep the session, show a
-  // retry screen instead of bouncing to /login (issue #70).
   if (authError === 'transient') {
     return <TransientAuthError />;
   }
@@ -103,7 +102,6 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
     return <Navigate to="/setup" replace />;
   }
 
-  // Same transient guard as ProtectedRoute (issue #70).
   if (authError === 'transient') {
     return <TransientAuthError />;
   }
@@ -121,8 +119,6 @@ function App() {
 
   useEffect(() => {
     checkAuth();
-    // Instance branding is server-side and public: load once for every
-    // visitor (header, login page, tab title) regardless of auth state.
     loadBranding();
   }, [checkAuth, loadBranding]);
 
@@ -157,7 +153,6 @@ function App() {
         >
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<KitchenTodayPage />} />
-          {/* Former Kitchen Today URL — renamed to /dashboard. */}
           <Route path="kitchen-today" element={<Navigate to="/dashboard" replace />} />
           <Route path="recipes" element={<RecipesPage />} />
           <Route path="recipes/new" element={<RecipeForm />} />
@@ -192,16 +187,15 @@ function App() {
               </AdminRoute>
             }
           />
-          {/* 404 - Must be last */}
           <Route path="*" element={<NotFoundPage />} />
         </Route>
 
-        {/* 404 for unauthenticated routes */}
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
       <ToastHost />
       <ConfirmHost />
       <OutOfCreditsModal />
+      <PWAUpdatePrompt />
     </BrowserRouter>
   );
 }

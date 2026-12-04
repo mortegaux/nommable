@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Key, X } from 'lucide-react';
+import { Key, X, Sparkles } from 'lucide-react';
 
 export function OutOfCreditsModal() {
   const [isOpen, setIsOpen] = useState(false);
@@ -40,9 +40,19 @@ export function OutOfCreditsModal() {
           <button
             onClick={() => {
               setIsOpen(false);
-              navigate('/settings?tab=ai');
+              navigate('/settings?tab=billing');
             }}
             className="flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+          >
+            <Sparkles className="h-4 w-4" strokeWidth={1.5} />
+            Get More Credits
+          </button>
+          <button
+            onClick={() => {
+              setIsOpen(false);
+              navigate('/settings?tab=ai');
+            }}
+            className="flex items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 py-2.5 text-sm font-medium text-foreground hover:bg-accent transition-colors"
           >
             <Key className="h-4 w-4" strokeWidth={1.5} />
             Add Personal API Key (BYOK)
