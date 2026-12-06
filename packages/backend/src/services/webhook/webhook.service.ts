@@ -11,6 +11,7 @@ export const WEBHOOK_EVENTS = [
   'meal_plan.updated',
   'shopping_list.created',
   'shopping_list.item_toggled',
+  'shopping_list.item_added',
   'pantry.low_stock',
   'batch_cook.started',
   'batch_cook.completed',

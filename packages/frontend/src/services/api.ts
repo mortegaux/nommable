@@ -7,6 +7,7 @@ import type {
   MealPlanCreateDto,
   ShoppingList,
   ShoppingListCreateDto,
+  ShoppingListItemCreateDto,
   AIConfigCreateDto,
   AIModelInfo,
   UserAIKeyConfig,
@@ -308,6 +309,8 @@ export const shoppingListApi = {
   delete: (id: string) => api.delete(`/shopping-lists/${id}`),
   toggleItem: (listId: string, itemId: string) =>
     api.patch(`/shopping-lists/${listId}/items/${itemId}/toggle`),
+  addItem: (listId: string, data: Omit<ShoppingListItemCreateDto, 'order'>) =>
+    api.post<ShoppingList>(`/shopping-lists/${listId}/items`, data),
 };
 
 // Invitation API

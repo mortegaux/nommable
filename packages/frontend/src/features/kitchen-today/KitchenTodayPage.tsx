@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -9,7 +9,7 @@ import {
   Refrigerator,
   ShoppingBasket,
   Plus,
-  Minus,
+  Check,
   Settings,
 } from 'lucide-react';
 import { batchCookingApi, mealPlanApi, pantryApi, shoppingListApi, preferencesApi } from '@/services/api';
@@ -23,6 +23,7 @@ import {
   type KitchenTodaySummary,
 } from './kitchenToday';
 import { useToastStore } from '@/store/toast.store';
+import { useConfirmStore } from '@/store/confirm.store';
 import { DashboardLayoutEditor } from '@/components/DashboardLayoutEditor';
 
 const MAX_ROWS = 5;
@@ -93,8 +94,13 @@ export default function KitchenTodayPage() {
   const [partialError, setPartialError] = useState(false);
   const [layout, setLayout] = useState<string[]>([]);
   const [isEditingLayout, setIsEditingLayout] = useState(false);
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
+  // Raw batch plans, kept so prep check-offs can rebuild the full checklist
+  // (the checklist endpoint replaces the array, it does not toggle one entry).
+  const batchPlansRef = useRef<KitchenTodayBatchPlan[]>([]);
   const navigate = useNavigate();
   const toast = useToastStore();
+  const confirm = useConfirmStore((s) => s.confirm);
 
   useEffect(() => {
     loadToday();
@@ -130,6 +136,7 @@ export default function KitchenTodayPage() {
         mealPlansRes.status === 'fulfilled' ? (mealPlansRes.value.data ?? []) : [];
       const batchPlans: KitchenTodayBatchPlan[] =
         batchRes.status === 'fulfilled' ? (batchRes.value.data ?? []) : [];
+      batchPlansRef.current = batchPlans;
       const shoppingLists: ShoppingList[] =
         shoppingRes.status === 'fulfilled' ? (shoppingRes.value.data ?? []) : [];
 
@@ -160,23 +167,78 @@ export default function KitchenTodayPage() {
     }
   };
 
-  const handleQuickAction = async (action: 'add-shopping' | 'mark-used', item: any) => {
+  // ---------------------------------------------------------------------
+  // One-tap actions (#82): mutate in place, reload the board for feedback.
+  // ---------------------------------------------------------------------
+
+  const runAction = async (actionKey: string, fn: () => Promise<unknown>) => {
+    if (pendingAction) return; // one action at a time; buttons stay honest
+    setPendingAction(actionKey);
     try {
-      if (action === 'add-shopping') {
-        await shoppingListApi.create({
-          name: 'Dashboard Quick Add',
-          items: [{ name: item.name, quantity: item.quantity, unit: item.unit, checked: false, order: 0 }],
-        });
-        toast.success(`Added ${item.name} to shopping list`);
-      } else if (action === 'mark-used') {
-        await pantryApi.updateQuantity(item.id, -1);
-        toast.success(`Marked ${item.name} as used`);
-      }
+      await fn();
       await loadToday();
     } catch (err) {
+      console.error('Dashboard action failed:', err);
       toast.error('Action failed. Please try again.');
+    } finally {
+      setPendingAction(null);
     }
   };
+
+  /** Expiring soon: use up one unit; at the last unit, confirm then delete. */
+  const handleUseUp = (item: PantryItem) =>
+    runAction(`use-up:${item.id}`, async () => {
+      if (item.quantity > 1) {
+        await pantryApi.updateQuantity(item.id, -1);
+        toast.success(`Used up one ${item.unit || 'unit'} of ${item.name}`);
+        return;
+      }
+      const ok = await confirm({
+        title: 'Remove from pantry?',
+        message: `${item.name} is down to its last ${item.unit || 'unit'}. Remove it from your pantry?`,
+        confirmLabel: 'Remove',
+        danger: true,
+      });
+      if (!ok) return;
+      await pantryApi.delete(item.id);
+      toast.success(`Removed ${item.name} from your pantry`);
+    });
+
+  /** Prep due: check off a task by rebuilding the plan's checklist. */
+  const handleCheckOffPrep = (prep: { planId: string; task: string; order: number }) =>
+    runAction(`prep:${prep.planId}:${prep.order}`, async () => {
+      const plan = batchPlansRef.current.find((p) => p.id === prep.planId);
+      const checklist = (plan?.prepChecklist ?? []).map((entry) =>
+        entry.task === prep.task && entry.order === prep.order
+          ? { ...entry, completed: true }
+          : entry
+      );
+      if (checklist.length === 0) return;
+      await batchCookingApi.updateChecklist(prep.planId, checklist);
+      toast.success(`Checked off “${prep.task}”`);
+    });
+
+  /** Low stock: add to the first active list, creating one when none exists. */
+  const handleAddToShopping = (item: PantryItem) =>
+    runAction(`shopping:${item.id}`, async () => {
+      const payload = {
+        name: item.name,
+        quantity: Math.max(1, Math.ceil(item.quantity) || 1),
+        unit: item.unit || 'piece',
+        category: item.category,
+      };
+      const activeList = summary?.activeShoppingLists[0];
+      if (activeList) {
+        await shoppingListApi.addItem(activeList.id, payload);
+        toast.success(`Added ${item.name} to “${activeList.name}”`);
+        return;
+      }
+      await shoppingListApi.create({
+        name: 'Shopping List',
+        items: [{ ...payload, checked: false, order: 0 }],
+      });
+      toast.success(`Added ${item.name} to a new shopping list`);
+    });
 
   if (loading) {
     return (
@@ -285,15 +347,26 @@ export default function KitchenTodayPage() {
               <span className="text-foreground">
                 {item.name} — {item.quantity} {item.unit}
               </span>
-              <span
-                className={
-                  daysUntilExpiry <= 0
-                    ? 'font-semibold tabular-nums text-red-600 dark:text-red-400'
-                    : 'font-medium tabular-nums text-amber-700 dark:text-amber-300'
-                }
-              >
-                {formatDaysUntil(daysUntilExpiry)}
-              </span>
+              <div className="flex items-center gap-2">
+                <span
+                  className={
+                    daysUntilExpiry <= 0
+                      ? 'font-semibold tabular-nums text-red-600 dark:text-red-400'
+                      : 'font-medium tabular-nums text-amber-700 dark:text-amber-300'
+                  }
+                >
+                  {formatDaysUntil(daysUntilExpiry)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleUseUp(item)}
+                  disabled={pendingAction !== null}
+                  className="rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-primary"
+                  title={item.quantity > 1 ? 'Use up one' : 'Use up the last one'}
+                >
+                  {pendingAction === `use-up:${item.id}` ? '…' : 'Use up'}
+                </button>
+              </div>
             </li>
           ))}
         </ul>
@@ -318,12 +391,27 @@ export default function KitchenTodayPage() {
       >
         <ul className="space-y-2">
           {summary.prepDue.slice(0, MAX_ROWS).map((prep) => (
-            <li key={`${prep.planId}-${prep.task}-${prep.order}`} className="text-sm">
-              <span className="text-foreground">{prep.task}</span>
-              <span className="tabular-nums text-muted-foreground">
-                {' '}
-                — “{prep.planName}” · {formatDateKey(prep.cookingDateKey)}
+            <li
+              key={`${prep.planId}-${prep.task}-${prep.order}`}
+              className="flex items-center justify-between gap-2 text-sm"
+            >
+              <span className="text-foreground">
+                {prep.task}
+                <span className="tabular-nums text-muted-foreground">
+                  {' '}
+                  — “{prep.planName}” · {formatDateKey(prep.cookingDateKey)}
+                </span>
               </span>
+              <button
+                type="button"
+                onClick={() => handleCheckOffPrep(prep)}
+                disabled={pendingAction !== null}
+                className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-primary"
+                title="Check off this prep task"
+              >
+                <Check className="h-3 w-3" strokeWidth={2.5} aria-hidden="true" />
+                {pendingAction === `prep:${prep.planId}:${prep.order}` ? '…' : 'Done'}
+              </button>
             </li>
           ))}
         </ul>
@@ -359,13 +447,6 @@ export default function KitchenTodayPage() {
                 <span className="tabular-nums text-muted-foreground">
                   Use by {formatDateKey(leftover.useByKey)} ({leftover.daysRemaining === 0 ? 'today' : `${leftover.daysRemaining}d left`})
                 </span>
-                <button
-                  onClick={(e) => { e.preventDefault(); handleQuickAction('mark-used', leftover); }}
-                  className="p-1 rounded-md bg-muted hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
-                  title="Mark as Used"
-                >
-                  <Minus className="h-3 w-3" />
-                </button>
               </div>
             </li>
           ))}
@@ -411,9 +492,11 @@ export default function KitchenTodayPage() {
                 {item.name} — {item.quantity} {item.unit} left
               </span>
               <button
-                onClick={() => handleQuickAction('add-shopping', item)}
-                className="p-1 rounded-md bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
-                title="Add to Shopping List"
+                type="button"
+                onClick={() => handleAddToShopping(item)}
+                disabled={pendingAction !== null}
+                className="rounded-md bg-primary/10 p-1 text-primary transition-colors hover:bg-primary/20 disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-primary"
+                title="Add to shopping list"
               >
                 <Plus className="h-3.5 w-3.5" />
               </button>
@@ -512,7 +595,7 @@ export default function KitchenTodayPage() {
       </div>
 
       <p className="mt-6 text-sm text-muted-foreground">
-        Read-only view — changes happen on the pantry, meal plan, and batch cooking pages.
+        Quick actions update the board in place — the pantry, meal plan, and batch cooking pages hold the full editors.
       </p>
 
       <DashboardLayoutEditor

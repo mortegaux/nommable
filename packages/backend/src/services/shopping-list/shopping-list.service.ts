@@ -3,6 +3,7 @@ import { AppDataSource } from '../../db/data-source';
 import { ShoppingList, ShoppingListItem, MealPlan } from '../../db/entities';
 import {
   ShoppingListCreateDto,
+  ShoppingListItemCreateDto,
   ShoppingListUpdateDto,
   ShoppingListSearchQuery,
   PaginatedResponse,
@@ -283,6 +284,65 @@ export class ShoppingListService {
 
     item.checked = !item.checked;
     await this.shoppingListItemRepo.save(item);
+
+    return this.findById(listId, userId);
+  }
+
+  /**
+   * Append a single item to an existing list (#82 dashboard one-tap actions).
+   * Uses the same normalization/merge rules as create(): an item with the same
+   * normalized name merges its quantity when units are compatible, otherwise
+   * it is appended as a separate line. Deliberately not a PUT-replace: that
+   * would race with concurrent edits from the shopping list page.
+   */
+  async addItem(
+    listId: string,
+    userId: string,
+    itemDto: ShoppingListItemCreateDto
+  ): Promise<ShoppingList> {
+    const shoppingList = await this.findById(listId, userId);
+
+    const existingItems = await this.shoppingListItemRepo.find({
+      where: { shoppingListId: listId },
+      order: { order: 'ASC' },
+    });
+
+    const normalizedName = ingredientNormalizationService.normalizeName(itemDto.name);
+
+    const mergeTarget = existingItems.find(
+      (i) =>
+        !i.checked &&
+        ingredientNormalizationService.normalizeName(i.name) === normalizedName
+    );
+
+    if (mergeTarget) {
+      const mergedQty = ingredientNormalizationService.calculateMergedQuantity(
+        mergeTarget.quantity ?? 1,
+        mergeTarget.unit || 'piece',
+        itemDto.quantity ?? 1,
+        itemDto.unit || 'piece'
+      );
+      if (mergedQty !== null) {
+        mergeTarget.quantity = mergedQty;
+        await this.shoppingListItemRepo.save(mergeTarget);
+        return this.findById(listId, userId);
+      }
+    }
+
+    const maxOrder = existingItems.reduce((max, i) => Math.max(max, i.order), -1);
+
+    const newItem = this.shoppingListItemRepo.create({
+      shoppingListId: listId,
+      name: itemDto.name,
+      quantity: itemDto.quantity ?? 1,
+      unit: itemDto.unit || 'piece',
+      category: itemDto.category,
+      checked: false,
+      notes: itemDto.notes,
+      recipeId: itemDto.recipeId,
+      order: maxOrder + 1,
+    });
+    await this.shoppingListItemRepo.save(newItem);
 
     return this.findById(listId, userId);
   }

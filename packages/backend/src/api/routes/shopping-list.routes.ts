@@ -16,5 +16,6 @@ router.delete('/:id', controller.delete.bind(controller));
 
 // Item management
 router.patch('/:id/items/:itemId/toggle', controller.toggleItem.bind(controller));
+router.post('/:id/items', controller.addItem.bind(controller));
 
 export default router;

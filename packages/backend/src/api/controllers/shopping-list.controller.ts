@@ -95,4 +95,21 @@ export class ShoppingListController {
       next(error);
     }
   }
+
+  async addItem(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const shoppingList = await this.shoppingListService.addItem(
+        req.params.id,
+        req.userId!,
+        req.body
+      );
+      void WebhookService.emit(req.userId!, 'shopping_list.item_added', {
+        shoppingListId: shoppingList.id,
+        itemName: req.body?.name,
+      });
+      res.status(201).json(shoppingList);
+    } catch (error) {
+      next(error);
+    }
+  }
 }
