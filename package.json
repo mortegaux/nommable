@@ -31,5 +31,9 @@
   "engines": {
     "node": ">=18.0.0",
     "npm": ">=9.0.0"
+  },
+  "allowScripts": {
+    "better-sqlite3@12.11.1": true,
+    "canvas@3.2.1": true
   }
 }
