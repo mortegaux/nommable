@@ -1,14 +1,18 @@
 import { Repository, In } from 'typeorm';
 import { AppDataSource } from '../../db/data-source';
-import { Recipe, Ingredient } from '../../db/entities';
+import { Recipe, Ingredient, FailedImport } from '../../db/entities';
 import {
   Recipe as RecipeInterface,
   RecipeCreateDto,
   RecipeUpdateDto,
+  RecipeRepairDto,
   RecipeSearchQuery,
   PaginatedResponse,
   PAGINATION_DEFAULTS,
   RecipeImportStatus,
+  DuplicateCheckRequest,
+  DuplicateCheckResult,
+  FailedImportSourceType,
 } from '@nommable/shared';
 import { AppError } from '../../api/middleware';
 import { GamificationService } from '../gamification/gamification.service';
@@ -37,11 +41,13 @@ function assertSafeSourceUrl(sourceUrl: unknown): void {
 export class RecipeService {
   private recipeRepo: Repository<Recipe>;
   private ingredientRepo: Repository<Ingredient>;
+  private failedImportRepo: Repository<FailedImport>;
   private gamificationService: GamificationService;
 
   constructor() {
     this.recipeRepo = AppDataSource.getRepository(Recipe);
     this.ingredientRepo = AppDataSource.getRepository(Ingredient);
+    this.failedImportRepo = AppDataSource.getRepository(FailedImport);
     this.gamificationService = new GamificationService();
   }
 
@@ -64,6 +70,10 @@ export class RecipeService {
       tags: dto.tags,
       nutrition: dto.nutrition,
       isAiGenerated,
+      // Raw source captured at import time for the side-by-side review view
+      // and the failed-import retry queue — issue #20. For URL imports the
+      // URL itself is the source snapshot when no explicit text was given.
+      sourceSnapshot: dto.sourceSnapshot ?? dto.sourceUrl ?? null,
     });
 
     await this.recipeRepo.save(recipe);
@@ -93,6 +103,9 @@ export class RecipeService {
     if (isAiGenerated) {
       const report = importConfidenceService.evaluate(recipe, ingredients);
       recipe.importStatus = report.status;
+      // Persist the report so the review UI can show per-field indicators
+      // without re-running the evaluator — issue #20.
+      recipe.importConfidence = report;
       await this.recipeRepo.save(recipe);
     }
 
@@ -437,5 +450,155 @@ export class RecipeService {
     recipe.importStatus = RecipeImportStatus.CONFIRMED;
     await this.recipeRepo.save(recipe);
     return this.findById(id, userId);
+  }
+
+  /**
+   * In-place repair of an imported recipe — issue #20.
+   *
+   * Applies field edits without re-importing, then re-evaluates the import
+   * confidence report. A repaired recipe that now passes evaluation is
+   * automatically promoted out of the review queue.
+   */
+  async repairImport(id: string, userId: string, dto: RecipeRepairDto): Promise<RecipeInterface> {
+    // Repairs are strictly owner-scoped: shared-recipe read settings must
+    // never allow repairing another user's recipe.
+    const recipe = await this.recipeRepo.findOne({ where: { id, userId } });
+    if (!recipe) {
+      throw new AppError(404, 'Recipe not found');
+    }
+
+    if (dto.title !== undefined) {
+      if (!dto.title.trim()) {
+        throw new AppError(400, 'Title cannot be empty');
+      }
+      recipe.title = dto.title.trim();
+    }
+    if (dto.description !== undefined) recipe.description = dto.description;
+    if (dto.servings !== undefined) recipe.servings = dto.servings;
+    if (dto.prepTime !== undefined) recipe.prepTime = dto.prepTime;
+    if (dto.cookTime !== undefined) recipe.cookTime = dto.cookTime;
+    if (dto.difficulty !== undefined) recipe.difficulty = dto.difficulty;
+    if (dto.instructions !== undefined) recipe.instructions = dto.instructions;
+    if (dto.prepTime !== undefined || dto.cookTime !== undefined) {
+      recipe.totalTime = (recipe.prepTime || 0) + (recipe.cookTime || 0);
+    }
+
+    if (dto.ingredients !== undefined) {
+      await this.ingredientRepo.delete({ recipeId: id });
+      if (dto.ingredients.length) {
+        const ingredients = dto.ingredients.map((ing, index) =>
+          this.ingredientRepo.create({
+            recipeId: id,
+            quantity: ing.quantity,
+            unit: ing.unit,
+            name: ing.name,
+            notes: ing.notes,
+            section: ing.section,
+            originalText: ing.originalText,
+            order: ing.order ?? index,
+          })
+        );
+        await this.ingredientRepo.save(ingredients);
+      }
+    }
+
+    // The recipe entity was loaded without relations, so save() will not
+    // cascade stale ingredient entities back into the database.
+    await this.recipeRepo.save(recipe);
+
+    // Re-evaluate confidence so the review queue reflects the repair.
+    const ingredients = await this.ingredientRepo.find({ where: { recipeId: id } });
+    const report = importConfidenceService.evaluate(recipe, ingredients);
+    recipe.importConfidence = report;
+    if (report.status === RecipeImportStatus.CONFIRMED) {
+      recipe.importStatus = RecipeImportStatus.CONFIRMED;
+    } else {
+      recipe.importStatus = RecipeImportStatus.REVIEW_REQUIRED;
+    }
+    await this.recipeRepo.save(recipe);
+
+    return this.findById(id, userId);
+  }
+
+  /**
+   * Pre-import duplicate detection — issue #20.
+   *
+   * Matches on exact source URL first, then on normalized title
+   * (case/whitespace-insensitive). Returns the matched recipe so the import
+   * flow can warn the user before creating a second copy.
+   */
+  async checkDuplicate(userId: string, request: DuplicateCheckRequest): Promise<DuplicateCheckResult> {
+    const sourceUrl = request.sourceUrl?.trim();
+    if (sourceUrl) {
+      const byUrl = await this.recipeRepo.findOne({
+        where: { userId, sourceUrl },
+        select: ['id', 'title', 'sourceUrl'],
+      });
+      if (byUrl) {
+        return { duplicate: true, recipe: { id: byUrl.id, title: byUrl.title, sourceUrl: byUrl.sourceUrl }, matchedBy: 'sourceUrl' };
+      }
+    }
+
+    const title = request.title?.trim().toLowerCase().replace(/\s+/g, ' ');
+    if (title) {
+      const candidates = await this.recipeRepo.find({
+        where: { userId },
+        select: ['id', 'title', 'sourceUrl'],
+      });
+      const byTitle = candidates.find(
+        (r) => (r.title || '').trim().toLowerCase().replace(/\s+/g, ' ') === title
+      );
+      if (byTitle) {
+        return { duplicate: true, recipe: { id: byTitle.id, title: byTitle.title, sourceUrl: byTitle.sourceUrl }, matchedBy: 'title' };
+      }
+    }
+
+    return { duplicate: false };
+  }
+
+  // ── Failed-import retry queue — issue #20 ─────────────────────────────
+
+  async getFailedImports(userId: string): Promise<FailedImport[]> {
+    return this.failedImportRepo.find({
+      where: { userId },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  async recordFailedImport(
+    userId: string,
+    sourceType: FailedImportSourceType,
+    sourceRef: string | null,
+    errorMessage: string
+  ): Promise<FailedImport> {
+    // Truncate stored source refs so a huge paste cannot bloat the table.
+    const ref = sourceRef ? sourceRef.slice(0, 2000) : null;
+    const entry = this.failedImportRepo.create({
+      userId,
+      sourceType,
+      sourceRef: ref,
+      errorMessage: errorMessage.slice(0, 1000),
+      retryCount: 0,
+    });
+    return this.failedImportRepo.save(entry);
+  }
+
+  async findFailedImport(id: string, userId: string): Promise<FailedImport> {
+    const entry = await this.failedImportRepo.findOne({ where: { id, userId } });
+    if (!entry) {
+      throw new AppError(404, 'Failed import not found');
+    }
+    return entry;
+  }
+
+  async incrementRetryCount(id: string): Promise<void> {
+    await this.failedImportRepo.increment({ id }, 'retryCount', 1);
+  }
+
+  async deleteFailedImport(id: string, userId: string): Promise<void> {
+    const result = await this.failedImportRepo.delete({ id, userId });
+    if (!result.affected) {
+      throw new AppError(404, 'Failed import not found');
+    }
   }
 }

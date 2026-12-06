@@ -1,4 +1,5 @@
 import { PaginatedRequest } from './pagination';
+import type { ImportConfidenceReport } from './import';
 
 export interface RecipeAuthor {
   id: string;
@@ -30,6 +31,12 @@ export interface Recipe {
   createdAt: Date;
   updatedAt: Date;
   isAiGenerated?: boolean;
+  /** Import review state — issue #20 */
+  importStatus?: string;
+  /** Persisted confidence report (score + per-field issues) — issue #20 */
+  importConfidence?: ImportConfidenceReport | null;
+  /** Raw source the import was captured from (pasted text or URL) — issue #20 */
+  sourceSnapshot?: string | null;
 }
 
 export interface Ingredient {
@@ -70,6 +77,8 @@ export interface RecipeCreateDto {
   categories?: string[];
   tags?: string[];
   nutrition?: NutritionInfo;
+  /** Raw source text/URL captured at import time, for side-by-side review — issue #20 */
+  sourceSnapshot?: string;
 }
 
 export interface IngredientCreateDto {

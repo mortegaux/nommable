@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { recipeApi } from '@/services/api';
-import { AlertTriangle, Image as ImageIcon, Loader2, X } from 'lucide-react';
+import { AlertTriangle, Image as ImageIcon, Loader2, Copy, X } from 'lucide-react';
 import { Callout } from '@/components/Callout';
 import { Dialog } from '@/components/Dialog';
 import { compressImages } from '@/utils/compressImage';
-import type { RecipeCreateDto } from '@nommable/shared';
+import type { RecipeCreateDto, DuplicateCheckResult } from '@nommable/shared';
 
 interface RecipeImportExportProps {
   onClose: () => void;
@@ -18,22 +18,29 @@ export function RecipeImportExport({ onClose }: RecipeImportExportProps) {
   const [pastedText, setPastedText] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // Duplicate-detection warning state — issue #20
+  const [duplicateWarning, setDuplicateWarning] = useState<DuplicateCheckResult | null>(null);
+  const [overrideDuplicate, setOverrideDuplicate] = useState(false);
 
   // Extracted recipe preview state (shared by Paste Text and Image/PDF extraction)
   const [files, setFiles] = useState<File[]>([]);
   const [extractedRecipe, setExtractedRecipe] = useState<RecipeCreateDto | null>(null);
 
-  const handleImportUrl = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!url.trim()) {
-      setError('Please enter a recipe URL');
-      return;
-    }
-
+  const doImportUrl = async (force: boolean) => {
     setLoading(true);
     setError('');
 
     try {
+      // Warn about duplicates before creating a second copy — issue #20.
+      if (!force) {
+        const { data: dup } = await recipeApi.checkDuplicate({ sourceUrl: url.trim() });
+        if (dup.duplicate) {
+          setDuplicateWarning(dup);
+          setLoading(false);
+          return;
+        }
+      }
+
       const response = await recipeApi.importFromUrl(url);
       navigate(`/recipes/${response.data.id}`);
       onClose();
@@ -42,6 +49,15 @@ export function RecipeImportExport({ onClose }: RecipeImportExportProps) {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleImportUrl = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!url.trim()) {
+      setError('Please enter a recipe URL');
+      return;
+    }
+    await doImportUrl(overrideDuplicate);
   };
 
   const handleExtractText = async (e: React.FormEvent) => {
@@ -100,11 +116,22 @@ export function RecipeImportExport({ onClose }: RecipeImportExportProps) {
     }
   };
 
-  const handleSaveRecipe = async () => {
+  const doSaveRecipe = async (force: boolean) => {
     if (!extractedRecipe) return;
 
     try {
       setLoading(true);
+
+      // Warn about duplicates before creating a second copy — issue #20.
+      if (!force && extractedRecipe.title) {
+        const { data: dup } = await recipeApi.checkDuplicate({ title: extractedRecipe.title });
+        if (dup.duplicate) {
+          setDuplicateWarning(dup);
+          setLoading(false);
+          return;
+        }
+      }
+
       const response = await recipeApi.create(extractedRecipe);
       const recipeId = response.data.id;
 
@@ -116,6 +143,10 @@ export function RecipeImportExport({ onClose }: RecipeImportExportProps) {
       setError(err.response?.data?.error || 'Failed to save recipe');
       setLoading(false);
     }
+  };
+
+  const handleSaveRecipe = async () => {
+    await doSaveRecipe(overrideDuplicate);
   };
 
   const handleBack = () => {
@@ -137,6 +168,8 @@ export function RecipeImportExport({ onClose }: RecipeImportExportProps) {
                 setActiveTab('import-url');
                 setExtractedRecipe(null);
                 setError('');
+                setDuplicateWarning(null);
+                setOverrideDuplicate(false);
               }}
               className={`px-4 py-2 rounded-lg font-medium transition-colors ${
                 activeTab === 'import-url'
@@ -151,6 +184,8 @@ export function RecipeImportExport({ onClose }: RecipeImportExportProps) {
                 setActiveTab('import-text');
                 setExtractedRecipe(null);
                 setError('');
+                setDuplicateWarning(null);
+                setOverrideDuplicate(false);
               }}
               className={`px-4 py-2 rounded-lg font-medium transition-colors flex items-center gap-2 ${
                 activeTab === 'import-text'
@@ -166,6 +201,8 @@ export function RecipeImportExport({ onClose }: RecipeImportExportProps) {
                 setError('');
                 setExtractedRecipe(null);
                 setFiles([]);
+                setDuplicateWarning(null);
+                setOverrideDuplicate(false);
               }}
               className={`px-4 py-2 rounded-lg font-medium transition-colors flex items-center gap-2 ${
                 activeTab === 'import-image-pdf'
@@ -181,6 +218,68 @@ export function RecipeImportExport({ onClose }: RecipeImportExportProps) {
           {error && (
             <div className="mb-4 p-4 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive">
               {error}
+            </div>
+          )}
+
+          {/* Duplicate warning — issue #20 */}
+          {duplicateWarning?.duplicate && (
+            <div className="mb-4 p-4 rounded-lg bg-amber-50 border border-amber-200 space-y-3">
+              <div className="flex items-start gap-3">
+                <Copy className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" strokeWidth={1.5} aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="font-medium text-amber-800">You may already have this recipe</p>
+                  <p className="text-sm text-amber-700 mt-1">
+                    {duplicateWarning.matchedBy === 'sourceUrl'
+                      ? 'This exact URL was already imported:'
+                      : 'A recipe with the same title already exists:'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      navigate(`/recipes/${duplicateWarning.recipe?.id}`);
+                    }}
+                    className="mt-2 text-sm font-medium text-amber-900 underline hover:no-underline"
+                  >
+                    {duplicateWarning.recipe?.title}
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDuplicateWarning(null)}
+                  className="ml-auto text-amber-600 hover:text-amber-800"
+                  aria-label="Dismiss duplicate warning"
+                >
+                  <X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                </button>
+              </div>
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setDuplicateWarning(null)}
+                  className="flex-1 py-2 rounded-lg border border-amber-300 bg-background text-amber-900 text-sm font-medium hover:bg-amber-100 transition-colors"
+                >
+                  Keep existing only
+                </button>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => {
+                    setDuplicateWarning(null);
+                    setOverrideDuplicate(true);
+                    // Proceed immediately with the import/save that was
+                    // just warned about, depending on the active flow.
+                    if (activeTab === 'import-url') {
+                      void doImportUrl(true);
+                    } else {
+                      void doSaveRecipe(true);
+                    }
+                  }}
+                  className="flex-1 py-2 rounded-lg bg-amber-600 text-white text-sm font-medium hover:bg-amber-700 transition-colors disabled:opacity-50"
+                >
+                  Import a second copy anyway
+                </button>
+              </div>
             </div>
           )}
 

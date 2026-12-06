@@ -42,6 +42,9 @@ import type {
   CreateCollectionDto,
   UpdateCollectionDto,
   ContentRecipeSuggestion,
+  FailedImport,
+  DuplicateCheckResult,
+  RecipeRepairDto,
 } from '@nommable/shared';
 
 const DEFAULT_TIMEOUT = 30_000;
@@ -206,6 +209,15 @@ export const recipeApi = {
     const { data } = await api.get<string[]>('/recipes/categories');
     return data;
   },
+  // Import review & repair — issue #20
+  checkDuplicate: (body: { title?: string; sourceUrl?: string }) =>
+    api.post<DuplicateCheckResult>('/recipes/check-duplicate', body),
+  repairImport: (id: string, body: RecipeRepairDto) =>
+    api.put<Recipe>(`/recipes/${id}/repair`, body),
+  getFailedImports: () => api.get<FailedImport[]>('/recipes/failed-imports'),
+  deleteFailedImport: (id: string) => api.delete(`/recipes/failed-imports/${id}`),
+  retryFailedImport: (id: string) =>
+    api.post<Recipe>(`/recipes/failed-imports/${id}/retry`, {}, { timeout: AI_TIMEOUT }),
 };
 
 // AI API

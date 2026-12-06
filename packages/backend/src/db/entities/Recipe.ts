@@ -10,6 +10,7 @@ import {
 } from 'typeorm';
 import { User } from './User';
 import { Ingredient } from './Ingredient';
+import { ImportConfidenceReport } from '@nommable/shared';
 
 @Entity('recipes')
 export class Recipe {
@@ -78,6 +79,20 @@ export class Recipe {
     default: 'confirmed' 
   })
   importStatus!: string;
+
+  /**
+   * Persisted import confidence report (score + per-field issues),
+   * serialized as JSON — issue #20. Null for manually created recipes.
+   */
+  @Column('simple-json', { name: 'import_confidence', nullable: true })
+  importConfidence?: ImportConfidenceReport | null;
+
+  /**
+   * Raw source (pasted text or URL) an import was captured from, kept for
+   * the side-by-side source vs. captured review view — issue #20.
+   */
+  @Column('text', { name: 'source_snapshot', nullable: true })
+  sourceSnapshot?: string | null;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;

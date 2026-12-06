@@ -261,6 +261,10 @@ export class RecipeController {
       } as any);
       res.status(201).json(recipe);
     } catch (error: any) {
+      // Failed URL imports land in the retry queue — issue #20.
+      await this.recipeService
+        .recordFailedImport(req.userId!, 'url', typeof req.body?.url === 'string' ? req.body.url.trim() : null, error?.message || 'Failed to import recipe from URL')
+        .catch(() => undefined);
       if (error instanceof AppError) {
         next(error);
       } else {
@@ -532,6 +536,11 @@ export class RecipeController {
         })) || [],
       });
     } catch (error: any) {
+      // Failed image imports land in the retry queue (no source ref: binary
+      // payloads are not stored) — issue #20.
+      await this.recipeService
+        .recordFailedImport(req.userId!, 'image', null, error?.message || 'Failed to extract recipe from image')
+        .catch(() => undefined);
       // Check if it's an Ollama unsupported error
       if (error.message?.includes('not supported with Ollama')) {
         return res.status(400).json({
@@ -566,6 +575,9 @@ export class RecipeController {
 
       res.json({
         ...generatedRecipe,
+        // Carry the raw pasted text through so the saved recipe keeps a
+        // source snapshot for side-by-side import review — issue #20.
+        sourceSnapshot: text.trim(),
         categories: generatedRecipe.categories?.length ? generatedRecipe.categories : categories,
         tags: generatedRecipe.tags?.length ? generatedRecipe.tags : tags,
         ingredients:
@@ -576,6 +588,10 @@ export class RecipeController {
           })) || [],
       });
     } catch (error: any) {
+      // Failed text imports land in the retry queue — issue #20.
+      await this.recipeService
+        .recordFailedImport(req.userId!, 'text', (req.body?.text || '').trim() || null, error?.message || 'Failed to extract recipe from text')
+        .catch(() => undefined);
       next(error);
     }
   }
@@ -680,6 +696,109 @@ export class RecipeController {
     try {
       const recipe = await this.recipeService.confirmImport(req.params.id, req.userId!);
       res.json(recipe);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** In-place repair of an imported recipe — issue #20. */
+  async repairImport(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const recipe = await this.recipeService.repairImport(req.params.id, req.userId!, req.body || {});
+      res.json(recipe);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** Pre-import duplicate detection — issue #20. */
+  async checkDuplicate(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const result = await this.recipeService.checkDuplicate(req.userId!, req.body || {});
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** Failed-import retry queue — issue #20. */
+  async getFailedImports(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const entries = await this.recipeService.getFailedImports(req.userId!);
+      res.json(entries);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async deleteFailedImport(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      await this.recipeService.deleteFailedImport(req.params.id, req.userId!);
+      res.status(204).end();
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Retry a failed import — issue #20.
+   *
+   * Re-runs the original capture based on the stored source ref:
+   * - url: re-scrape and create the recipe
+   * - text: re-run AI/heuristic extraction and create the recipe
+   * - image: not retryable server-side (binary payloads are not stored);
+   *   the user must re-upload
+   */
+  async retryFailedImport(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const entry = await this.recipeService.findFailedImport(req.params.id, req.userId!);
+
+      if (entry.sourceType === 'image') {
+        throw new AppError(400, 'Image imports cannot be retried automatically. Please re-upload the image.');
+      }
+      if (!entry.sourceRef) {
+        throw new AppError(400, 'This failed import has no stored source to retry from.');
+      }
+
+      await this.recipeService.incrementRetryCount(entry.id);
+
+      try {
+        let recipe;
+        if (entry.sourceType === 'url') {
+          const scrapedData = await this.scraperService.scrapeRecipe(entry.sourceRef);
+          if (scrapedData.imageUrl) {
+            scrapedData.imageUrl = await ImageStorageService.localizeExternalImage(scrapedData.imageUrl);
+          }
+          recipe = await this.recipeService.create(
+            req.userId!,
+            { ...scrapedData, sourceUrl: entry.sourceRef } as any
+          );
+        } else {
+          // text
+          const generatedRecipe = await AIService.extractRecipeFromText(entry.sourceRef, req.userId!);
+          const { categories, tags } = RecipeCategorizerService.autoCategorizRecipe(generatedRecipe);
+          recipe = await this.recipeService.create(
+            req.userId!,
+            {
+              ...generatedRecipe,
+              categories: generatedRecipe.categories?.length ? generatedRecipe.categories : categories,
+              tags: generatedRecipe.tags?.length ? generatedRecipe.tags : tags,
+            } as any,
+            true
+          );
+        }
+
+        // Success: drop the queue entry and return the new recipe.
+        await this.recipeService.deleteFailedImport(entry.id, req.userId!);
+        res.status(201).json(recipe);
+      } catch (retryError: any) {
+        // Failure again: refresh the error message so the queue says what
+        // could not be read this time.
+        const message = retryError?.message || 'Import failed again';
+        await this.recipeService.deleteFailedImport(entry.id, req.userId!).catch(() => undefined);
+        await this.recipeService.recordFailedImport(req.userId!, entry.sourceType, entry.sourceRef, message);
+        throw new AppError(422, message);
+      }
     } catch (error) {
       next(error);
     }

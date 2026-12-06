@@ -5,6 +5,7 @@ export { UserStats } from './UserStats';
 export { UserAchievement } from './UserAchievement';
 export { Recipe } from './Recipe';
 export { Ingredient } from './Ingredient';
+export { FailedImport } from './FailedImport';
 export { MealPlan } from './MealPlan';
 export { MealPlanRecipe } from './MealPlanRecipe';
 export { MealPlanTemplate } from './MealPlanTemplate';
