@@ -63,6 +63,30 @@ const list2 = {
   updatedAt: new Date(),
 };
 
+const list3 = {
+  id: 'list-3',
+  userId: 'user-1',
+  name: 'Merged Items',
+  items: [
+    {
+      id: 'item-3',
+      shoppingListId: 'list-3',
+      name: 'Onion',
+      quantity: 5,
+      unit: 'piece',
+      category: 'Produce',
+      checked: false,
+      order: 0,
+      sources: [
+        { recipeId: 'recipe-a', name: 'Chili Night' },
+        { recipeId: 'recipe-b', name: 'Taco Tuesday' },
+      ],
+    },
+  ],
+  createdAt: new Date(),
+  updatedAt: new Date(),
+};
+
 function renderShoppingLists(initialEntry: string, state?: unknown) {
   return render(
     <MemoryRouter initialEntries={[{ pathname: initialEntry, state }]}>
@@ -135,6 +159,22 @@ describe('ShoppingListsPage /shopping-lists/:id routing (issue #54)', () => {
 
     await waitFor(() => expect(observedPath).toBe('/shopping-lists/list-2'));
     expect(screen.getByText(/Pasta/)).toBeTruthy();
+  });
+
+  it('shows recipe provenance on merged items (#22)', async () => {
+    mockedShoppingListApi.getAll.mockResolvedValue({
+      data: [list3],
+      total: 1,
+      totalPages: 1,
+      page: 1,
+      pageSize: 20,
+    } as any);
+    renderShoppingLists('/shopping-lists/list-3');
+
+    await waitFor(() => expect(screen.getByText(/Onion/)).toBeTruthy());
+    const badge = screen.getByTestId('item-sources-item-3');
+    expect(badge.textContent).toBe('2 recipes');
+    expect(badge.getAttribute('title')).toBe('From: Chili Night, Taco Tuesday');
   });
 });
 
