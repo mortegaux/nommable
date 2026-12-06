@@ -212,6 +212,17 @@ function ItemRow({
           {item.notes}
         </span>
       )}
+      {item.sources && item.sources.length > 0 && (
+        <span
+          className="hidden max-w-[9rem] shrink-0 truncate text-xs text-muted-foreground/70 sm:inline"
+          title={`From: ${item.sources.map((s) => s.name || 'Recipe').join(', ')}`}
+          data-testid={`item-sources-${item.id}`}
+        >
+          {item.sources.length > 1
+            ? `${item.sources.length} recipes`
+            : item.sources[0].name || '1 recipe'}
+        </span>
+      )}
       <button
         onClick={onDelete}
         className="shrink-0 p-1 text-muted-foreground opacity-60 transition-opacity hover:text-destructive sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100"
