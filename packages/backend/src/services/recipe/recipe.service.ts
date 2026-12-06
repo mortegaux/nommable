@@ -79,6 +79,7 @@ export class RecipeService {
           name: ing.name,
           notes: ing.notes,
           section: ing.section,
+          originalText: ing.originalText,
           order: ing.order,
         })
       );
@@ -332,6 +333,7 @@ export class RecipeService {
             name: ing.name,
             notes: ing.notes,
             section: ing.section,
+            originalText: ing.originalText,
             order: ing.order,
           })
         );

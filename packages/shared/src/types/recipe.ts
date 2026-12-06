@@ -40,6 +40,8 @@ export interface Ingredient {
   name: string;
   notes?: string;
   section?: string; // e.g., "For the sauce", "For the topping"
+  /** Source text this ingredient was parsed from (import/scrape/AI); null for manual entry — issue #21 */
+  originalText?: string;
   order: number;
 }
 
@@ -76,6 +78,8 @@ export interface IngredientCreateDto {
   name: string;
   notes?: string;
   section?: string;
+  /** Source text preserved from import/scrape/AI for traceability — issue #21 */
+  originalText?: string;
   order: number;
 }
 

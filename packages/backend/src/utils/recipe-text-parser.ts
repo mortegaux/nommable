@@ -121,6 +121,8 @@ export function parseIngredientLine(
   name: string;
   notes?: string;
   section?: string;
+  /** The source line this ingredient was parsed from — issue #21 traceability */
+  originalText?: string;
 } | null {
   // Strip bullets, checkboxes, markdown list markers
   let cleaned = rawLine
@@ -129,6 +131,9 @@ export function parseIngredientLine(
     .trim();
 
   if (!cleaned) return null;
+
+  // Preserve the source text as written (minus list markers) for traceability.
+  const originalText = cleaned;
 
   const notesParts: string[] = [];
 
@@ -172,6 +177,7 @@ export function parseIngredientLine(
         name: aMatch[2].trim(),
         notes: notesParts.length > 0 ? notesParts.join(', ') : undefined,
         section: currentSection,
+        originalText,
       };
     }
   }
@@ -210,6 +216,7 @@ export function parseIngredientLine(
     name,
     notes: notesParts.length > 0 ? notesParts.join(', ') : undefined,
     section: currentSection,
+    originalText,
   };
 }
 
@@ -467,6 +474,7 @@ export function normalizeRawRecipeJson(raw: any): AIGeneratedRecipe {
         name: ing.name || String(ing),
         notes: ing.notes || undefined,
         section: ing.section || undefined,
+        originalText: ing.originalText || undefined,
       };
     })
     .filter(Boolean) as AIGeneratedRecipe['ingredients'];

@@ -6,6 +6,7 @@ import { AddCreditsRemaining1790000000000 } from './migrations/1790000000000-Add
 import { AddApiTokens1791000000000 } from './migrations/1791000000000-AddApiTokens';
 import { AddWebhooks1792000000000 } from './migrations/1792000000000-AddWebhooks';
 import { AddRecipeShareAndImportStatus1793000000000 } from './migrations/1793000000000-AddRecipeShareAndImportStatus';
+import { AddIngredientOriginalText1794000000000 } from './migrations/1794000000000-AddIngredientOriginalText';
 
 export const AppDataSource = new DataSource({
   type: 'better-sqlite3',
@@ -20,6 +21,7 @@ export const AppDataSource = new DataSource({
     AddApiTokens1791000000000,
     AddWebhooks1792000000000,
     AddRecipeShareAndImportStatus1793000000000,
+    AddIngredientOriginalText1794000000000,
   ],
   subscribers: [],
 });

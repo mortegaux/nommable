@@ -27,6 +27,13 @@ export class Ingredient {
   @Column('text', { nullable: true })
   notes?: string;
 
+  /**
+   * The source text this ingredient was parsed from (import/scrape/AI),
+   * preserved for traceability — issue #21. Null for manual entry.
+   */
+  @Column('text', { name: 'originalText', nullable: true })
+  originalText?: string;
+
   @Column('varchar', { nullable: true })
   section?: string;
 

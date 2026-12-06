@@ -34,4 +34,29 @@ describe('IngredientNormalizationService', () => {
     const merged = ingredientNormalizationService.calculateMergedQuantity(1, 'gram', 1, 'piece');
     expect(merged).toBeNull();
   });
+
+  test('should resolve ingredient name aliases (issue #21)', () => {
+    // "scallion" = "green onion"
+    expect(ingredientNormalizationService.normalizeName('Scallions')).toBe('green onions');
+    expect(ingredientNormalizationService.normalizeName('green onions')).toBe('green onions');
+    expect(ingredientNormalizationService.normalizeName('scallion')).toBe('green onion');
+    // multi-word phrase aliases
+    expect(ingredientNormalizationService.normalizeName('Spring Onion')).toBe('green onion');
+    expect(ingredientNormalizationService.normalizeName('2 spring onions')).toBe('2 green onions');
+    // spelling variants
+    expect(ingredientNormalizationService.normalizeName('chilli')).toBe('chili');
+    expect(ingredientNormalizationService.normalizeName('Capsicum')).toBe('bell pepper');
+    // aliases compose with noise-word stripping
+    expect(ingredientNormalizationService.normalizeName('fresh scallions')).toBe('green onions');
+    // non-alias names are untouched
+    expect(ingredientNormalizationService.normalizeName('Carrots')).toBe('carrots');
+  });
+
+  test('should build normalized ingredients preserving the original name (issue #21)', () => {
+    const normalized = ingredientNormalizationService.toNormalizedIngredient('Fresh Scallions', 3, 'pieces');
+    expect(normalized.canonicalName).toBe('green onions');
+    expect(normalized.originalName).toBe('Fresh Scallions');
+    expect(normalized.quantity).toBe(3);
+    expect(normalized.unit).toBe('piece');
+  });
 });

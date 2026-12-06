@@ -99,6 +99,8 @@ export interface AIGeneratedRecipe {
     name: string;
     notes?: string;
     section?: string;
+    /** Source text this ingredient was parsed from, preserved for traceability — issue #21 */
+    originalText?: string;
   }[];
   instructions: string[];
   tags: string[];

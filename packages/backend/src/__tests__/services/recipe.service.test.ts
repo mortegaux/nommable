@@ -187,4 +187,75 @@ describe('RecipeService', () => {
       expect(result.data[0].title).toBe('Chicken Rice Bowl');
     });
   });
+
+  describe('ingredient originalText traceability (issue #21)', () => {
+    let localUserId: string;
+
+    beforeEach(async () => {
+      localUserId = 'cccccccc-0000-0000-0000-000000000021';
+      await createTestUser(localUserId);
+    });
+
+    it('persists originalText on create and returns it from findById', async () => {
+      const dto = buildRecipeDto({
+        title: 'Imported Soup',
+        ingredients: [
+          {
+            name: 'all-purpose flour',
+            quantity: 2.5,
+            unit: 'cups',
+            notes: 'sifted',
+            originalText: '2 1/2 cups all-purpose flour (sifted)',
+            order: 0,
+          },
+          { name: 'Salt', quantity: 1, unit: 'tsp', order: 1 },
+        ],
+      });
+      const created = await service.create(localUserId, dto);
+      const found = await service.findById(created.id, localUserId);
+
+      const flour = found.ingredients.find((i: any) => i.name === 'all-purpose flour');
+      expect(flour).toBeDefined();
+      expect((flour as any).originalText).toBe('2 1/2 cups all-purpose flour (sifted)');
+
+      // Manual ingredients have no source text — stays null/undefined, never fabricated.
+      const salt = found.ingredients.find((i: any) => i.name === 'Salt');
+      expect(salt).toBeDefined();
+      expect((salt as any).originalText ?? null).toBeNull();
+    });
+
+    it('survives an update that keeps the ingredient', async () => {
+      const dto = buildRecipeDto({
+        title: 'Update Traceability',
+        ingredients: [
+          {
+            name: 'chickpeas',
+            quantity: 1,
+            unit: 'can',
+            originalText: '1 can chickpeas, drained',
+            order: 0,
+          },
+        ],
+      });
+      const created = await service.create(localUserId, dto);
+
+      const updated = await service.update(created.id, localUserId, {
+        ...buildRecipeDto({ title: 'Update Traceability' }),
+        ingredients: [
+          {
+            name: 'chickpeas',
+            quantity: 2,
+            unit: 'can',
+            originalText: '1 can chickpeas, drained',
+            order: 0,
+          },
+        ],
+      });
+
+      const chickpeas = updated.ingredients.find((i: any) => i.name === 'chickpeas');
+      expect(chickpeas).toBeDefined();
+      expect(chickpeas!.quantity).toBe(2);
+      expect((chickpeas as any).originalText).toBe('1 can chickpeas, drained');
+    });
+  });
 });

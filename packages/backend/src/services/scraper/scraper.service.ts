@@ -279,6 +279,7 @@ export class ScraperService {
           quantity: amount ? parseFloat(amount) || parsed.quantity : parsed.quantity,
           unit: unit || parsed.unit,
           notes: notes || parsed.notes,
+          originalText: fullText || undefined,
         });
       });
 
@@ -736,12 +737,14 @@ export class ScraperService {
         unit: unit || undefined,
         name: name.trim(),
         notes,
+        originalText: cleaned,
       };
     }
 
     return {
       name: withoutNotes,
       notes,
+      originalText: cleaned,
     };
   }
 

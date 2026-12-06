@@ -14,6 +14,8 @@ interface Ingredient {
   unit: string;
   notes?: string;
   section?: string;
+  /** Source text from import/scrape/AI, preserved through edits — issue #21 */
+  originalText?: string;
 }
 
 interface RecipeFormData {
@@ -144,6 +146,7 @@ export default function RecipeForm({ recipeId }: RecipeFormProps) {
               unit: ing.unit || 'cup',
               notes: ing.notes,
               section: ing.section,
+              originalText: ing.originalText,
             }))
           : [{ name: '', quantity: '', unit: 'cup' }],
         instructions: recipe.instructions && recipe.instructions.length > 0
@@ -170,6 +173,7 @@ export default function RecipeForm({ recipeId }: RecipeFormProps) {
               unit: ing.unit || 'cup',
               notes: ing.notes,
               section: ing.section,
+              originalText: ing.originalText,
             }))
           : [{ name: '', quantity: '', unit: 'cup' }],
         instructions: recipe.instructions && recipe.instructions.length > 0
@@ -504,6 +508,7 @@ export default function RecipeForm({ recipeId }: RecipeFormProps) {
           unit: ing.unit || undefined,
           notes: ing.notes || undefined,
           section: ing.section || undefined,
+          originalText: ing.originalText || undefined,
           order: index,
         }));
 

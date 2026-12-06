@@ -45,6 +45,24 @@ export class IngredientNormalizationService {
     'each': 'piece',
   };
 
+  /**
+   * Ingredient name aliases (issue #21). Maps variant spellings/names to a
+   * canonical form so shopping-list merges and recipe matching treat them as
+   * the same ingredient ("scallion" = "green onion"). Keep conservative:
+   * only unambiguous synonyms and spelling variants. Phrase aliases are
+   * matched before word-level aliases.
+   */
+  private readonly NAME_ALIASES: Record<string, string> = {
+    'scallion': 'green onion',
+    'scallions': 'green onions',
+    'spring onion': 'green onion',
+    'spring onions': 'green onions',
+    'chilli': 'chili',
+    'chillies': 'chilis',
+    'capsicum': 'bell pepper',
+    'capsicums': 'bell peppers',
+  };
+
   private readonly CONVERSION_RATIOS: Record<string, { base: string; ratio: number }> = {
     'kilogram': { base: 'gram', ratio: 1000 },
     'gram': { base: 'gram', ratio: 1 },
@@ -60,12 +78,47 @@ export class IngredientNormalizationService {
 
   normalizeName(name: string): string {
     if (!name) return '';
-    return name
+    let normalized = name
       .toLowerCase()
       .trim()
       .split(/\s+/)
       .filter((word) => !this.NOISE_WORDS.has(word))
       .join(' ');
+
+    // Alias resolution (issue #21): multi-word phrases first (longest wins so
+    // "spring onions" is not partially rewritten by "spring onion"), then
+    // single-word aliases. This makes "scallions" and "green onions" match
+    // for shopping-list merging and recipe matching.
+    const phrases = Object.keys(this.NAME_ALIASES)
+      .filter((alias) => alias.includes(' '))
+      .sort((a, b) => b.length - a.length);
+    for (const phrase of phrases) {
+      normalized = normalized.split(phrase).join(this.NAME_ALIASES[phrase]);
+    }
+    normalized = normalized
+      .split(' ')
+      .map((word) => this.NAME_ALIASES[word] ?? word)
+      .join(' ');
+
+    return normalized;
+  }
+
+  /**
+   * Build a fully normalized ingredient record, preserving the original name
+   * for traceability (issue #21: "every normalized item must remain
+   * traceable to its original source text").
+   */
+  toNormalizedIngredient(
+    originalName: string,
+    quantity: number,
+    unit: string
+  ): NormalizedIngredient {
+    return {
+      canonicalName: this.normalizeName(originalName),
+      originalName,
+      quantity,
+      unit: this.normalizeUnit(unit),
+    };
   }
 
   normalizeUnit(unit: string): string {

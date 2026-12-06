@@ -1079,6 +1079,14 @@ export default function RecipeDetailPage() {
                             {ing.notes}
                           </span>
                         )}
+                        {ing.originalText && ing.originalText.trim() !== ing.name.trim() && (
+                          <span
+                            className="ingredient-original-text block text-xs text-muted-foreground/80 mt-0.5 italic"
+                            title="Original source text this ingredient was parsed from"
+                          >
+                            source: “{ing.originalText}”
+                          </span>
+                        )}
                       </span>
                     </label>
                   </li>
