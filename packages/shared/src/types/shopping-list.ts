@@ -10,6 +10,15 @@ export interface ShoppingList {
   updatedAt: Date;
 }
 
+/**
+ * Provenance entry for a shopping list item (issue #22). Tracks which recipe
+ * contributed to an item so merged lines can show all source recipes.
+ */
+export interface ShoppingItemSource {
+  recipeId: string;
+  name?: string;
+}
+
 export interface ShoppingListItem {
   id: string;
   shoppingListId: string;
@@ -21,6 +30,7 @@ export interface ShoppingListItem {
   notes?: string;
   recipeId?: string;
   order: number;
+  sources?: ShoppingItemSource[];
 }
 
 export interface ShoppingListCreateDto {

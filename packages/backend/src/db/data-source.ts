@@ -8,6 +8,7 @@ import { AddWebhooks1792000000000 } from './migrations/1792000000000-AddWebhooks
 import { AddRecipeShareAndImportStatus1793000000000 } from './migrations/1793000000000-AddRecipeShareAndImportStatus';
 import { AddIngredientOriginalText1794000000000 } from './migrations/1794000000000-AddIngredientOriginalText';
 import { AddImportReview1795000000000 } from './migrations/1795000000000-AddImportReview';
+import { AddShoppingItemSources1796000000000 } from './migrations/1796000000000-AddShoppingItemSources';
 
 export const AppDataSource = new DataSource({
   type: 'better-sqlite3',
@@ -24,6 +25,7 @@ export const AppDataSource = new DataSource({
     AddRecipeShareAndImportStatus1793000000000,
     AddIngredientOriginalText1794000000000,
     AddImportReview1795000000000,
+    AddShoppingItemSources1796000000000,
   ],
   subscribers: [],
 });

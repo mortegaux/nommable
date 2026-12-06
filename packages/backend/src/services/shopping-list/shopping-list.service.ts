@@ -1,6 +1,6 @@
 import { Repository, In } from 'typeorm';
 import { AppDataSource } from '../../db/data-source';
-import { ShoppingList, ShoppingListItem, MealPlan } from '../../db/entities';
+import { ShoppingList, ShoppingListItem, MealPlan, Recipe } from '../../db/entities';
 import {
   ShoppingListCreateDto,
   ShoppingListItemCreateDto,
@@ -8,6 +8,7 @@ import {
   ShoppingListSearchQuery,
   PaginatedResponse,
   PAGINATION_DEFAULTS,
+  ShoppingItemSource,
 } from '@nommable/shared';
 import { AppError } from '../../api/middleware';
 import { SystemSettingsService } from '../settings/system-settings.service';
@@ -17,11 +18,48 @@ export class ShoppingListService {
   private shoppingListRepo: Repository<ShoppingList>;
   private shoppingListItemRepo: Repository<ShoppingListItem>;
   private mealPlanRepo: Repository<MealPlan>;
+  private recipeRepo: Repository<Recipe>;
 
   constructor() {
     this.shoppingListRepo = AppDataSource.getRepository(ShoppingList);
     this.shoppingListItemRepo = AppDataSource.getRepository(ShoppingListItem);
     this.mealPlanRepo = AppDataSource.getRepository(MealPlan);
+    this.recipeRepo = AppDataSource.getRepository(Recipe);
+  }
+
+  /**
+   * Resolve recipe titles for provenance (issue #22). Single batch query so
+   * merging many items does not cause N+1 lookups. Unknown recipe ids are
+   * simply omitted from the map.
+   */
+  private async resolveRecipeNames(
+    recipeIds: (string | undefined)[]
+  ): Promise<Map<string, string>> {
+    const unique = [...new Set(recipeIds.filter((id): id is string => Boolean(id)))];
+    const map = new Map<string, string>();
+    if (!unique.length) return map;
+    const recipes = await this.recipeRepo.find({
+      where: unique.map((id) => ({ id })),
+      select: ['id', 'title'],
+    });
+    for (const recipe of recipes) map.set(recipe.id, recipe.title);
+    return map;
+  }
+
+  /**
+   * Record that an item came from a recipe, deduplicating by recipeId so the
+   * same recipe contributing two ingredients is only listed once.
+   */
+  private pushSource(
+    item: { sources?: ShoppingItemSource[] },
+    recipeId: string | undefined,
+    recipeName: string | undefined
+  ): void {
+    if (!recipeId) return;
+    if (!item.sources) item.sources = [];
+    if (!item.sources.some((s) => s.recipeId === recipeId)) {
+      item.sources.push({ recipeId, name: recipeName });
+    }
   }
 
   async create(userId: string, dto: ShoppingListCreateDto): Promise<ShoppingList> {
@@ -34,6 +72,7 @@ export class ShoppingListService {
     await this.shoppingListRepo.save(shoppingList);
 
     if (dto.items?.length) {
+      const recipeNames = await this.resolveRecipeNames(dto.items.map((i) => i.recipeId));
       const finalItems: ShoppingListItem[] = [];
       
       for (const itemDto of dto.items) {
@@ -54,23 +93,25 @@ export class ShoppingListService {
 
           if (mergedQty !== null) {
             existingItem.quantity = mergedQty;
+            this.pushSource(existingItem, itemDto.recipeId, recipeNames.get(itemDto.recipeId ?? ''));
             continue;
           }
         }
 
-        finalItems.push(
-          this.shoppingListItemRepo.create({
-            shoppingListId: shoppingList.id,
-            name: itemDto.name,
-            quantity: itemDto.quantity ?? 1,
-            unit: itemDto.unit || 'piece',
-            category: itemDto.category,
-            checked: itemDto.checked || false,
-            notes: itemDto.notes,
-            recipeId: itemDto.recipeId,
-            order: itemDto.order,
-          })
-        );
+        const newItem = this.shoppingListItemRepo.create({
+          shoppingListId: shoppingList.id,
+          name: itemDto.name,
+          quantity: itemDto.quantity ?? 1,
+          unit: itemDto.unit || 'piece',
+          category: itemDto.category,
+          checked: itemDto.checked || false,
+          notes: itemDto.notes,
+          recipeId: itemDto.recipeId,
+          order: itemDto.order,
+          sources: [],
+        });
+        this.pushSource(newItem, itemDto.recipeId, recipeNames.get(itemDto.recipeId ?? ''));
+        finalItems.push(newItem);
       }
       await this.shoppingListItemRepo.save(finalItems);
     }
@@ -97,7 +138,7 @@ export class ShoppingListService {
 
     await this.shoppingListRepo.save(shoppingList);
 
-    const ingredientMap = new Map<string, { quantity: number; unit: string; recipeId: string }>();
+    const ingredientMap = new Map<string, { quantity: number; unit: string; sources: ShoppingItemSource[] }>();
 
     for (const meal of mealPlan.meals) {
       if (!meal.recipe?.ingredients) continue;
@@ -108,17 +149,20 @@ export class ShoppingListService {
         const normalizedName = ingredientNormalizationService.normalizeName(ing.name);
         const normalizedUnit = ingredientNormalizationService.normalizeUnit(ing.unit || 'piece');
         const key = `${normalizedName}-${normalizedUnit}`;
-        
+
         const existing = ingredientMap.get(key);
 
         if (existing) {
           existing.quantity += ((ing.quantity || 0) * servingMultiplier);
+          this.pushSource(existing, meal.recipe.id, meal.recipe.title);
         } else {
-          ingredientMap.set(key, {
+          const entry = {
             quantity: (ing.quantity || 0) * servingMultiplier,
             unit: normalizedUnit,
-            recipeId: meal.recipe.id,
-          });
+            sources: [] as ShoppingItemSource[],
+          };
+          this.pushSource(entry, meal.recipe.id, meal.recipe.title);
+          ingredientMap.set(key, entry);
         }
       }
     }
@@ -135,7 +179,8 @@ export class ShoppingListService {
           quantity: Math.round(data.quantity * 100) / 100,
           unit: data.unit,
           checked: false,
-          recipeId: data.recipeId,
+          recipeId: data.sources[0]?.recipeId,
+          sources: data.sources,
           order: order++,
         })
       );
@@ -222,6 +267,7 @@ export class ShoppingListService {
       await this.shoppingListItemRepo.delete({ shoppingListId: id });
 
       if (dto.items.length) {
+        const recipeNames = await this.resolveRecipeNames(dto.items.map((i) => i.recipeId));
         const finalItems: ShoppingListItem[] = [];
         for (const itemDto of dto.items) {
           const normalizedName = ingredientNormalizationService.normalizeName(itemDto.name);
@@ -241,23 +287,25 @@ export class ShoppingListService {
 
             if (mergedQty !== null) {
               existingItem.quantity = mergedQty;
+              this.pushSource(existingItem, itemDto.recipeId, recipeNames.get(itemDto.recipeId ?? ''));
               continue;
             }
           }
 
-          finalItems.push(
-            this.shoppingListItemRepo.create({
-              shoppingListId: id,
-              name: itemDto.name,
-              quantity: itemDto.quantity ?? 1,
-              unit: itemDto.unit || 'piece',
-              category: itemDto.category,
-              checked: itemDto.checked || false,
-              notes: itemDto.notes,
-              recipeId: itemDto.recipeId,
-              order: itemDto.order,
-            })
-          );
+          const newItem = this.shoppingListItemRepo.create({
+            shoppingListId: id,
+            name: itemDto.name,
+            quantity: itemDto.quantity ?? 1,
+            unit: itemDto.unit || 'piece',
+            category: itemDto.category,
+            checked: itemDto.checked || false,
+            notes: itemDto.notes,
+            recipeId: itemDto.recipeId,
+            order: itemDto.order,
+            sources: [],
+          });
+          this.pushSource(newItem, itemDto.recipeId, recipeNames.get(itemDto.recipeId ?? ''));
+          finalItems.push(newItem);
         }
         await this.shoppingListItemRepo.save(finalItems);
       }
@@ -308,6 +356,7 @@ export class ShoppingListService {
     });
 
     const normalizedName = ingredientNormalizationService.normalizeName(itemDto.name);
+    const recipeName = (await this.resolveRecipeNames([itemDto.recipeId])).get(itemDto.recipeId ?? '');
 
     const mergeTarget = existingItems.find(
       (i) =>
@@ -324,6 +373,7 @@ export class ShoppingListService {
       );
       if (mergedQty !== null) {
         mergeTarget.quantity = mergedQty;
+        this.pushSource(mergeTarget, itemDto.recipeId, recipeName);
         await this.shoppingListItemRepo.save(mergeTarget);
         return this.findById(listId, userId);
       }
@@ -341,7 +391,9 @@ export class ShoppingListService {
       notes: itemDto.notes,
       recipeId: itemDto.recipeId,
       order: maxOrder + 1,
+      sources: [],
     });
+    this.pushSource(newItem, itemDto.recipeId, recipeName);
     await this.shoppingListItemRepo.save(newItem);
 
     return this.findById(listId, userId);

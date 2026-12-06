@@ -2,7 +2,7 @@ import request from 'supertest';
 import { createApp } from '../../app';
 import { createTestToken } from '../helpers/auth';
 import { AppDataSource } from '../../db/data-source';
-import { User } from '../../db/entities';
+import { User, Recipe } from '../../db/entities';
 import { UserRole } from '@nommable/shared';
 
 const app = createApp();
@@ -109,6 +109,69 @@ describe('Shopping List API Routes', () => {
         .post('/api/shopping-lists/whatever/items')
         .send({ name: 'Nope', quantity: 1, unit: 'piece' })
         .expect(401);
+    });
+  });
+
+  describe('Recipe provenance (#22)', () => {
+    async function seedRecipe(userId: string, title: string): Promise<Recipe> {
+      const recipeRepo = AppDataSource.getRepository(Recipe);
+      return recipeRepo.save(recipeRepo.create({ userId, title, isAiGenerated: false }));
+    }
+
+    it('records every source recipe on a merged item', async () => {
+      const recipeA = await seedRecipe(TEST_USER_ID, 'Chili Night');
+      const recipeB = await seedRecipe(TEST_USER_ID, 'Taco Tuesday');
+
+      const createRes = await request(app)
+        .post('/api/shopping-lists')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          name: 'Provenance List',
+          items: [
+            { name: 'Onion', quantity: 2, unit: 'piece', recipeId: recipeA.id, order: 0 },
+            { name: 'onion', quantity: 3, unit: 'piece', recipeId: recipeB.id, order: 1 },
+          ],
+        })
+        .expect(201);
+
+      // Same normalized name + compatible units => one merged line
+      expect(createRes.body.items).toHaveLength(1);
+      const item = createRes.body.items[0];
+      expect(item.quantity).toBe(5);
+      expect(item.sources).toHaveLength(2);
+      expect(
+        item.sources.map((s: { recipeId: string }) => s.recipeId).sort()
+      ).toEqual([recipeA.id, recipeB.id].sort());
+      expect(
+        item.sources.map((s: { name?: string }) => s.name).sort()
+      ).toEqual(['Chili Night', 'Taco Tuesday']);
+    });
+
+    it('grows provenance when an item is added from another recipe', async () => {
+      const recipeA = await seedRecipe(TEST_USER_ID, 'Chili Night');
+      const recipeB = await seedRecipe(TEST_USER_ID, 'Taco Tuesday');
+
+      const createRes = await request(app)
+        .post('/api/shopping-lists')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          name: 'Provenance List 2',
+          items: [{ name: 'Onion', quantity: 2, unit: 'piece', recipeId: recipeA.id, order: 0 }],
+        })
+        .expect(201);
+
+      const addRes = await request(app)
+        .post(`/api/shopping-lists/${createRes.body.id}/items`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'onion', quantity: 3, unit: 'piece', recipeId: recipeB.id })
+        .expect(201);
+
+      const onion = addRes.body.items.find((i: { name: string }) => i.name === 'Onion');
+      expect(onion.quantity).toBe(5);
+      expect(onion.sources).toHaveLength(2);
+      expect(
+        onion.sources.map((s: { recipeId: string }) => s.recipeId).sort()
+      ).toEqual([recipeA.id, recipeB.id].sort());
     });
   });
 });

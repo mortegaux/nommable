@@ -5,6 +5,7 @@ import {
   ManyToOne,
   JoinColumn,
 } from 'typeorm';
+import { ShoppingItemSource } from '@nommable/shared';
 import { ShoppingList } from './ShoppingList';
 import { Recipe } from './Recipe';
 
@@ -39,6 +40,14 @@ export class ShoppingListItem {
 
   @Column('int', { default: 0 })
   order!: number;
+
+  /**
+   * Recipe provenance (issue #22): every recipe this (possibly merged) item
+   * was generated from. Stored as a JSON array so a merged "onions" line can
+   * show it came from three different recipes, not just the first.
+   */
+  @Column('simple-json', { nullable: true })
+  sources?: ShoppingItemSource[];
 
   @ManyToOne(() => ShoppingList, (list) => list.items, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'shopping_list_id' })
