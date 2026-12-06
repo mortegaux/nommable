@@ -1,10 +1,17 @@
-import { useState, useEffect } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { useRef, useState, useEffect } from 'react';
+import { RefreshCw, X } from 'lucide-react';
+
+const DISMISS_KEY = 'nommable-pwa-update-dismissed';
 
 export function PWAUpdatePrompt() {
   const [showPrompt, setShowPrompt] = useState(false);
+  const updateRequested = useRef(false);
 
   useEffect(() => {
+    // Dismissing the prompt suppresses it for the rest of the session;
+    // it comes back after a reload or a new tab (a genuinely new version).
+    if (sessionStorage.getItem(DISMISS_KEY)) return;
+
     if ('serviceWorker' in navigator) {
       // We look for the waiting service worker
       navigator.serviceWorker.getRegistrations().then((registrations) => {
@@ -15,14 +22,20 @@ export function PWAUpdatePrompt() {
         }
       });
 
-      // Also listen for the controller change event
+      // Reload once the new worker actually takes over, but only when the
+      // user asked for the update. controllerchange also fires on the very
+      // first registration (skipWaiting + clients.claim), so an
+      // unconditional reload here would loop.
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        setShowPrompt(false);
+        if (updateRequested.current) {
+          window.location.reload();
+        }
       });
     }
   }, []);
 
   const handleUpdate = () => {
+    updateRequested.current = true;
     navigator.serviceWorker.getRegistrations().then((registrations) => {
       for (const registration of registrations) {
         if (registration.waiting) {
@@ -31,6 +44,11 @@ export function PWAUpdatePrompt() {
         }
       }
     });
+  };
+
+  const handleLater = () => {
+    sessionStorage.setItem(DISMISS_KEY, '1');
+    setShowPrompt(false);
   };
 
   if (!showPrompt) return null;
@@ -44,8 +62,17 @@ export function PWAUpdatePrompt() {
           </div>
           <div>
             <h3 className="text-sm font-medium text-foreground">Update Available</h3>
-            <p className="text-xs text-muted-foreground">A new version of Nommable is ready. Refresh to update.</p>
+            <p className="text-xs text-muted-foreground">
+              A new version of Nommable is ready. Updating reloads the page; your place in the app will be lost.
+            </p>
           </div>
+          <button
+            onClick={handleLater}
+            aria-label="Dismiss update prompt"
+            className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
         <button
           onClick={handleUpdate}

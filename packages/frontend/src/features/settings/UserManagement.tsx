@@ -325,7 +325,7 @@ export function UserManagement() {
         resetPasswordTargetUser.id,
         customResetPassword.trim() || undefined
       );
-      setRevealedResetPassword(res.data.temporaryPassword);
+      setRevealedResetPassword(res.data.temporaryPassword ?? null);
       setCustomResetPassword('');
       showToast('success', 'Password reset successfully');
     } catch (err: any) {

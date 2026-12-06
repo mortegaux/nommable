@@ -54,10 +54,12 @@ export interface UserInvitationResponse {
   createdAt: string | Date;
   emailSent?: boolean;
   emailStatus?: string;
+  isExpired?: boolean;
 }
 
 export interface AdminResetPasswordResponse {
   message: string;
+  temporaryPassword?: string;
   user: {
     id: string;
     email: string;

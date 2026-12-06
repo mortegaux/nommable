@@ -4,6 +4,8 @@ import { ToastHost } from '@/components/ToastHost';
 import { ConfirmHost } from '@/components/ConfirmHost';
 import { OutOfCreditsModal } from '@/components/OutOfCreditsModal';
 import { PWAUpdatePrompt } from '@/components/PWAUpdatePrompt';
+import { PWAInstallPrompt } from '@/components/PWAInstallPrompt';
+import { OfflineIndicator } from '@/components/OfflineIndicator';
 import { useAuthStore } from '@/store/auth.store';
 import { useBrandingStore } from '@/store/branding.store';
 
@@ -198,6 +200,8 @@ function App() {
       <ConfirmHost />
       <OutOfCreditsModal />
       <PWAUpdatePrompt />
+      <PWAInstallPrompt />
+      <OfflineIndicator />
     </BrowserRouter>
   );
 }

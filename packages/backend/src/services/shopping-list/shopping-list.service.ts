@@ -45,8 +45,8 @@ export class ShoppingListService {
 
         if (existingItem) {
           const mergedQty = ingredientNormalizationService.calculateMergedQuantity(
-            existingItem.quantity,
-            existingItem.unit,
+            existingItem.quantity ?? 1,
+            existingItem.unit || 'piece',
             itemDto.quantity ?? 1,
             itemDto.unit || 'piece'
           );
@@ -232,8 +232,8 @@ export class ShoppingListService {
 
           if (existingItem) {
             const mergedQty = ingredientNormalizationService.calculateMergedQuantity(
-              existingItem.quantity,
-              existingItem.unit,
+              existingItem.quantity ?? 1,
+              existingItem.unit || 'piece',
               itemDto.quantity ?? 1,
               itemDto.unit || 'piece'
             );
