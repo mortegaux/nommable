@@ -113,6 +113,79 @@ export async function assertSafeScrapeUrl(rawUrl: string): Promise<string> {
 }
 
 /**
+ * IP ranges additionally allowed for AI provider base URLs when
+ * AI_ALLOW_PRIVATE_BASE_URL=true (issue #125): RFC1918 private, IPv6
+ * unique-local (fc00::/7), and CGNAT — the ranges a self-hoster's LAN
+ * Ollama server legitimately lives on (Tailscale included).
+ */
+const AI_LAN_ALLOWED_RANGES = new Set(['private', 'uniqueLocal', 'carrierGradeNat']);
+
+/**
+ * AI base URL IP policy (issue #125). Default: globally routable public
+ * addresses only (same bar as `isBlockedIp`). With AI_ALLOW_PRIVATE_BASE_URL
+ * =true, LAN ranges above are additionally allowed. Loopback, link-local /
+ * cloud-metadata, multicast, reserved, unspecified, and IPv4-embedding
+ * transition mechanisms (6to4, Teredo, NAT64, IPv4-mapped) are rejected in
+ * BOTH modes — the env read happens at call time so tests can toggle it.
+ */
+export function isAiBaseUrlIpAllowed(ip: string): boolean {
+  if (!isBlockedIp(ip)) return true;
+  if (process.env.AI_ALLOW_PRIVATE_BASE_URL !== 'true') return false;
+  let parsed: ipaddr.IPv4 | ipaddr.IPv6;
+  try {
+    parsed = ipaddr.parse(ip);
+  } catch {
+    return false;
+  }
+  return AI_LAN_ALLOWED_RANGES.has(parsed.range());
+}
+
+/**
+ * Validate a user-supplied AI provider base URL (issue #125). Same syntax
+ * rules as `assertSafeScrapeUrl` (http/https, no embedded credentials), but
+ * the IP policy is `isAiBaseUrlIpAllowed` instead of the strict scrape
+ * policy. Returns the normalized URL string; throws with a user-presentable
+ * message on anything disallowed.
+ *
+ * Operator-configured values (env `OLLAMA_BASE_URL` and the built-in
+ * localhost default) are trusted and must NOT be passed through here.
+ */
+export async function assertSafeAiBaseUrl(rawUrl: string): Promise<string> {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    throw new Error('AI base URL must be a valid URL');
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('AI base URL must use http or https');
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error('AI base URL must not contain embedded credentials');
+  }
+
+  // WHATWG URL keeps brackets on IPv6 literals (`[::1]`); strip for the IP check.
+  const bareHost = parsed.hostname.replace(/^\[|\]$/g, '');
+  if (ipaddr.isValid(bareHost)) {
+    if (!isAiBaseUrlIpAllowed(bareHost)) {
+      throw new Error('AI base URL cannot target internal, loopback, or link-local addresses');
+    }
+    return parsed.toString();
+  }
+
+  let addresses: dns.LookupAddress[];
+  try {
+    addresses = await dns.promises.lookup(bareHost, { all: true });
+  } catch {
+    throw new Error('Could not resolve AI base URL host');
+  }
+  if (addresses.length === 0 || addresses.some((a) => !isAiBaseUrlIpAllowed(a.address))) {
+    throw new Error('AI base URL cannot target internal, loopback, or link-local addresses');
+  }
+  return parsed.toString();
+}
+
+/**
  * Lightweight validation for URLs that are stored and rendered as links
  * (e.g. a recipe's `sourceUrl`) but never fetched server-side. No DNS
  * lookup: only the scheme and embedded credentials matter. This closes the

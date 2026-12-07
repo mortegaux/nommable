@@ -9,6 +9,7 @@ import { AIConfig, User } from '../../db/entities';
 import { Recipe } from '../../db/entities/Recipe';
 import { config } from '../../config';
 import { safeDecrypt } from '../../utils/crypto';
+import { assertSafeAiBaseUrl } from '../../utils/ssrf-guard';
 import { parseRecipeFromTextHeuristic, normalizeRawRecipeJson } from '../../utils/recipe-text-parser';
 import { ImageStorageService } from '../image-storage.service';
 import { OpenAIProvider } from './providers/openai.provider';
@@ -265,7 +266,7 @@ export class AIService {
         return null;
       }
 
-      const provider = this.createProvider(aiConfig, mode);
+      const provider = await this.createProvider(aiConfig, mode);
       if (provider) {
         this.providerCache.set(cacheKey, provider);
       }
@@ -281,7 +282,7 @@ export class AIService {
       }
       const userConfig = await this.getUserConfig(userId);
       if (userConfig?.enabled) {
-        const provider = this.createProvider(userConfig, 'per-user');
+        const provider = await this.createProvider(userConfig, 'per-user');
         if (provider) {
           this.providerCache.set(cacheKey, provider);
           return provider;
@@ -341,7 +342,7 @@ export class AIService {
       return provider;
     }
 
-    const provider = this.createProvider(aiConfig, mode);
+    const provider = await this.createProvider(aiConfig, mode);
     if (provider) {
       this.providerCache.set(cacheKey, provider);
     }
@@ -429,12 +430,28 @@ export class AIService {
     }
   }
 
-  private static createProvider(aiConfig: AIConfig, mode: AIMode): IAIProvider | null {
+  private static async createProvider(aiConfig: AIConfig, mode: AIMode): Promise<IAIProvider | null> {
     const provider = aiConfig.provider as AIProvider;
     const apiKey = safeDecrypt(aiConfig.apiKey);
     if (mode === 'per-user' && provider !== 'ollama' && !apiKey) {
       // In per-user mode never fall back to instance-level env keys.
       return null;
+    }
+    // SSRF guard (issue #125): a stored base URL is user/admin-supplied, so
+    // re-validate it before every provider construction. This fails closed
+    // for rows saved before the guard existed. Operator env config
+    // (config.ai.ollama.baseUrl) is merged inside createProviderInstance and
+    // is deliberately NOT validated here.
+    if (aiConfig.baseUrl) {
+      try {
+        await assertSafeAiBaseUrl(aiConfig.baseUrl);
+      } catch (err: any) {
+        logger.warn(
+          { err, configId: aiConfig.id, userId: aiConfig.userId },
+          'Stored AI base URL rejected by SSRF policy; provider unavailable'
+        );
+        return null;
+      }
     }
     return this.createProviderInstance(
       provider,
@@ -476,6 +493,15 @@ export class AIService {
             : options.provider === 'openrouter'
             ? config.ai.openrouter.apiKey
             : undefined);
+
+        // SSRF guard (issue #125): only the user-supplied / stored portion of
+        // the resolution chain is validated; the operator env config and the
+        // localhost default are trusted and skipped.
+        const userSuppliedBaseUrl =
+          (options.baseUrl && options.baseUrl.trim()) || savedConfig?.baseUrl || undefined;
+        if (userSuppliedBaseUrl) {
+          await assertSafeAiBaseUrl(userSuppliedBaseUrl);
+        }
 
         const resolvedBaseUrl =
           (options.baseUrl && options.baseUrl.trim()) ||
@@ -521,7 +547,7 @@ export class AIService {
       // No explicit options: test the admin-configured global key (admin panel).
       const globalConfig = await this.getGlobalConfig();
       const provider =
-        globalConfig && globalConfig.enabled ? this.createProvider(globalConfig, 'shared') : null;
+        globalConfig && globalConfig.enabled ? await this.createProvider(globalConfig, 'shared') : null;
 
       if (!provider) {
         return {
@@ -656,6 +682,18 @@ export class AIService {
       savedConfig?.baseUrl ||
       (provider === 'ollama' ? config.ai.ollama.baseUrl : undefined) ||
       'http://localhost:11434';
+
+    // SSRF guard (issue #125): validate the user-supplied / stored portion
+    // of the resolution chain before it reaches fetchOllamaModels. The
+    // operator env config and the localhost default are trusted.
+    const userSuppliedBaseUrl = options?.baseUrl || savedConfig?.baseUrl || undefined;
+    if (userSuppliedBaseUrl) {
+      try {
+        await assertSafeAiBaseUrl(userSuppliedBaseUrl);
+      } catch (err: any) {
+        throw new AppError(400, err?.message || 'Invalid AI base URL');
+      }
+    }
 
     const cacheKey = `${provider}:${apiKey ? apiKey.slice(-6) : baseUrl}`;
 
@@ -840,7 +878,9 @@ export class AIService {
     ];
 
     try {
-      const response = await axios.get(`${baseUrl}/api/tags`, { timeout: 5000 });
+      // maxRedirects: 0 (issue #125): /api/tags never legitimately
+      // redirects; don't let a base URL bounce this request internally.
+      const response = await axios.get(`${baseUrl}/api/tags`, { timeout: 5000, maxRedirects: 0 });
       if (response.data?.models && Array.isArray(response.data.models)) {
         const models = response.data.models.map((m: any) => {
           const sizeGB = m.size ? ` (${(m.size / (1024 * 1024 * 1024)).toFixed(1)} GB)` : '';
