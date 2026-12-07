@@ -18,11 +18,26 @@ export class OllamaProvider implements IAIProvider {
     this.model = (model && model.trim()) || 'llama3.2';
   }
 
+  /**
+   * POST to the Ollama API with redirects disabled (issue #125).
+   * Ollama's /api/generate never legitimately redirects, so with
+   * maxRedirects: 0 a 3xx response surfaces as an error instead of
+   * letting a malicious base URL bounce the request to an internal
+   * address (e.g. cloud metadata) that passed the SSRF guard.
+   */
+  private async ollamaPost(
+    path: string,
+    body: Record<string, unknown>,
+    config?: Record<string, unknown>
+  ) {
+    return axios.post(`${this.baseUrl}${path}`, body, { maxRedirects: 0, ...config });
+  }
+
   async testConnection(): Promise<{ success: boolean; message: string }> {
     try {
       // Test with a simple generation request
-      const response = await axios.post(
-        `${this.baseUrl}/api/generate`,
+      const response = await this.ollamaPost(
+        '/api/generate',
         {
           model: this.model,
           prompt: 'Hello',
@@ -69,7 +84,7 @@ export class OllamaProvider implements IAIProvider {
     const systemPrompt = `You are a professional chef and recipe creator. Generate detailed, practical recipes in JSON format only. Always respond with valid JSON.`;
     const userPrompt = this.buildRecipePrompt(prompt, options);
 
-    const response = await axios.post(`${this.baseUrl}/api/generate`, {
+    const response = await this.ollamaPost('/api/generate', {
       model: this.model,
       prompt: `${systemPrompt}\n\n${userPrompt}`,
       stream: false,
@@ -83,7 +98,7 @@ export class OllamaProvider implements IAIProvider {
   async enhanceRecipe(recipe: any, enhancementType: string): Promise<string> {
     const { systemPrompt, userPrompt } = buildEnhancePrompts(recipe, enhancementType);
 
-    const response = await axios.post(`${this.baseUrl}/api/generate`, {
+    const response = await this.ollamaPost('/api/generate', {
       model: this.model,
       prompt: `${systemPrompt}\n\n${userPrompt}`,
       stream: false,
@@ -99,7 +114,7 @@ export class OllamaProvider implements IAIProvider {
   ): Promise<AISubstitutionSuggestion[]> {
     const prompt = `Suggest 3 substitutes for "${ingredient}"${reason ? ` (reason: ${reason})` : ''}${context ? ` in the context of: ${context}` : ''}. Return as JSON object with a "substitutions" array, where each item has: substitute, ratio, notes. Only return valid JSON.`;
 
-    const response = await axios.post(`${this.baseUrl}/api/generate`, {
+    const response = await this.ollamaPost('/api/generate', {
       model: this.model,
       prompt,
       stream: false,
@@ -119,7 +134,7 @@ ${options.budget ? `Budget: ${options.budget}` : ''}
 
 Return a JSON object with a 'days' array, where each day has a 'date' and 'meals' array. Each meal should have 'mealType' (breakfast/lunch/dinner/snack) and 'recipeSuggestion' with title, description, and estimatedTime. Only return valid JSON.`;
 
-    const response = await axios.post(`${this.baseUrl}/api/generate`, {
+    const response = await this.ollamaPost('/api/generate', {
       model: this.model,
       prompt,
       stream: false,
@@ -173,7 +188,7 @@ Return ONLY a valid JSON object with:
 Raw text:
 ${rawText}`;
 
-    const response = await axios.post(`${this.baseUrl}/api/generate`, {
+    const response = await this.ollamaPost('/api/generate', {
       model: this.model,
       prompt,
       stream: false,

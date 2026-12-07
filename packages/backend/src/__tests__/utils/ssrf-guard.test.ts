@@ -13,6 +13,8 @@ import {
   assertSafeExternalLink,
   fetchWithGuardedRedirects,
   resolveRedirectChain,
+  isAiBaseUrlIpAllowed,
+  assertSafeAiBaseUrl,
 } from '../../utils/ssrf-guard';
 
 jest.mock('dns', () => ({
@@ -243,5 +245,136 @@ describe('resolveRedirectChain', () => {
       data: '',
     });
     await expect(resolveRedirectChain('https://example.com/a')).rejects.toThrow(/not allowed/);
+  });
+});
+
+/**
+ * AI base URL policy (issue #125): public addresses by default; with
+ * AI_ALLOW_PRIVATE_BASE_URL=true, LAN ranges (private/ULA/CGNAT) join for
+ * self-hosted Ollama-style endpoints. Loopback, metadata, multicast and
+ * transition mechanisms are blocked in BOTH modes.
+ */
+describe('isAiBaseUrlIpAllowed', () => {
+  const savedFlag = process.env.AI_ALLOW_PRIVATE_BASE_URL;
+  afterEach(() => {
+    if (savedFlag === undefined) delete process.env.AI_ALLOW_PRIVATE_BASE_URL;
+    else process.env.AI_ALLOW_PRIVATE_BASE_URL = savedFlag;
+  });
+
+  it('allows public addresses in both modes', () => {
+    for (const mode of [undefined, 'true']) {
+      if (mode === undefined) delete process.env.AI_ALLOW_PRIVATE_BASE_URL;
+      else process.env.AI_ALLOW_PRIVATE_BASE_URL = mode;
+      expect(isAiBaseUrlIpAllowed('8.8.8.8')).toBe(true);
+      expect(isAiBaseUrlIpAllowed('2606:4700:4700::1111')).toBe(true);
+    }
+  });
+
+  it('blocks LAN ranges by default', () => {
+    delete process.env.AI_ALLOW_PRIVATE_BASE_URL;
+    expect(isAiBaseUrlIpAllowed('192.168.1.50')).toBe(false);
+    expect(isAiBaseUrlIpAllowed('10.0.0.5')).toBe(false);
+    expect(isAiBaseUrlIpAllowed('172.16.0.9')).toBe(false);
+    expect(isAiBaseUrlIpAllowed('fd12::1')).toBe(false);
+    expect(isAiBaseUrlIpAllowed('100.64.0.1')).toBe(false); // CGNAT / Tailscale
+  });
+
+  it('allows LAN ranges only with the explicit opt-in', () => {
+    process.env.AI_ALLOW_PRIVATE_BASE_URL = 'true';
+    expect(isAiBaseUrlIpAllowed('192.168.1.50')).toBe(true);
+    expect(isAiBaseUrlIpAllowed('10.0.0.5')).toBe(true);
+    expect(isAiBaseUrlIpAllowed('172.16.0.9')).toBe(true);
+    expect(isAiBaseUrlIpAllowed('fd12::1')).toBe(true);
+    expect(isAiBaseUrlIpAllowed('100.64.0.1')).toBe(true);
+  });
+
+  it('never allows loopback, metadata, or transition mechanisms, even with opt-in', () => {
+    process.env.AI_ALLOW_PRIVATE_BASE_URL = 'true';
+    expect(isAiBaseUrlIpAllowed('127.0.0.1')).toBe(false);
+    expect(isAiBaseUrlIpAllowed('::1')).toBe(false);
+    expect(isAiBaseUrlIpAllowed('169.254.169.254')).toBe(false);
+    expect(isAiBaseUrlIpAllowed('fe80::1')).toBe(false);
+    expect(isAiBaseUrlIpAllowed('::ffff:127.0.0.1')).toBe(false);
+    expect(isAiBaseUrlIpAllowed('2002:7f00:1::')).toBe(false); // 6to4
+    expect(isAiBaseUrlIpAllowed('64:ff9b::7f00:1')).toBe(false); // NAT64
+    expect(isAiBaseUrlIpAllowed('224.0.0.1')).toBe(false); // multicast
+  });
+});
+
+describe('assertSafeAiBaseUrl', () => {
+  const savedFlag = process.env.AI_ALLOW_PRIVATE_BASE_URL;
+  beforeEach(() => {
+    delete process.env.AI_ALLOW_PRIVATE_BASE_URL;
+  });
+  afterEach(() => {
+    if (savedFlag === undefined) delete process.env.AI_ALLOW_PRIVATE_BASE_URL;
+    else process.env.AI_ALLOW_PRIVATE_BASE_URL = savedFlag;
+  });
+
+  it('rejects non-http(s) schemes and embedded credentials', async () => {
+    await expect(assertSafeAiBaseUrl('ftp://ollama.example.com')).rejects.toThrow(/http or https/);
+    await expect(assertSafeAiBaseUrl('https://user:***@ollama.example.com')).rejects.toThrow(
+      /credentials/
+    );
+    await expect(assertSafeAiBaseUrl('not a url')).rejects.toThrow(/valid URL/);
+  });
+
+  it('rejects literal internal targets without a DNS lookup (issue #125 payloads)', async () => {
+    for (const url of [
+      'http://127.0.0.1:11434',
+      'http://[::1]:11434',
+      'http://10.0.0.5:11434',
+      'http://192.168.1.50:11434',
+      'http://172.16.0.9:11434',
+      'http://169.254.169.254',
+      'http://100.64.0.1',
+    ]) {
+      await expect(assertSafeAiBaseUrl(url)).rejects.toThrow(/internal, loopback, or link-local/);
+    }
+    expect(mockedLookup).not.toHaveBeenCalled();
+  });
+
+  it('allows public literal IPs and hostnames', async () => {
+    await expect(assertSafeAiBaseUrl('http://93.184.216.34:11434')).resolves.toBe(
+      'http://93.184.216.34:11434/'
+    );
+    await expect(assertSafeAiBaseUrl('https://ollama.example.com:11434')).resolves.toBe(
+      'https://ollama.example.com:11434/'
+    );
+  });
+
+  it('rejects hostnames that resolve to internal addresses', async () => {
+    mockedLookup.mockResolvedValue([{ address: '192.168.0.20', family: 4 }]);
+    await expect(assertSafeAiBaseUrl('http://ollama.lan.example.com:11434')).rejects.toThrow(
+      /internal, loopback, or link-local/
+    );
+  });
+
+  it('rejects mixed answers where any address is internal', async () => {
+    mockedLookup.mockResolvedValue([
+      { address: '93.184.216.34', family: 4 },
+      { address: '127.0.0.1', family: 4 },
+    ]);
+    await expect(assertSafeAiBaseUrl('http://mixed.example.com:11434')).rejects.toThrow(
+      /internal, loopback, or link-local/
+    );
+  });
+
+  it('rejects unresolvable hostnames', async () => {
+    mockedLookup.mockRejectedValue(new Error('ENOTFOUND'));
+    await expect(assertSafeAiBaseUrl('http://nope.example.invalid:11434')).rejects.toThrow(
+      /resolve/i
+    );
+  });
+
+  it('LAN opt-in allows private ranges but never loopback or metadata', async () => {
+    process.env.AI_ALLOW_PRIVATE_BASE_URL = 'true';
+    await expect(assertSafeAiBaseUrl('http://192.168.1.50:11434')).resolves.toBe(
+      'http://192.168.1.50:11434/'
+    );
+    await expect(assertSafeAiBaseUrl('http://[fd00::a]:11434')).resolves.toBe('http://[fd00::a]:11434/');
+    await expect(assertSafeAiBaseUrl('http://127.0.0.1:11434')).rejects.toThrow(/internal/);
+    await expect(assertSafeAiBaseUrl('http://169.254.169.254')).rejects.toThrow(/internal/);
+    await expect(assertSafeAiBaseUrl('http://[::1]:11434')).rejects.toThrow(/internal/);
   });
 });

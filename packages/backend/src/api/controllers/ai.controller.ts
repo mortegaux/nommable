@@ -4,12 +4,26 @@ import { AppDataSource } from '../../db/data-source';
 import { AIConfig } from '../../db/entities';
 import { AIService, sendAIUnavailable, providerError } from '../../services/ai';
 import { AppError } from '../middleware';
+import { assertSafeAiBaseUrl } from '../../utils/ssrf-guard';
 import { encrypt, safeDecrypt } from '../../utils/crypto';
 import { logger } from '../../utils/logger';
 import { AIMode } from '@nommable/shared';
 
 const AI_MODES: AIMode[] = ['shared', 'per-user'];
 const USER_PROVIDERS = ['openai', 'anthropic', 'google', 'ollama', 'openrouter'];
+
+/**
+ * SSRF guard (issue #125) for user-supplied AI base URLs on write paths:
+ * converts the guard's plain Error into a 400 AppError so the API returns
+ * a clean client error instead of a generic 500.
+ */
+async function assertBaseUrlOrThrow(raw: string): Promise<void> {
+  try {
+    await assertSafeAiBaseUrl(raw);
+  } catch (err: any) {
+    throw new AppError(400, err?.message || 'Invalid AI base URL');
+  }
+}
 
 function maskKey(encrypted?: string | null): string | null {
   const key = safeDecrypt(encrypted);
@@ -81,6 +95,12 @@ export class AIController {
 
       if (aiMode !== undefined && !AI_MODES.includes(aiMode)) {
         throw new AppError(400, `aiMode must be one of: ${AI_MODES.join(', ')}`);
+      }
+
+      if (typeof baseUrl === 'string' && baseUrl.trim()) {
+        // SSRF guard (issue #125): user-supplied base URLs must not point
+        // at internal/loopback/link-local addresses.
+        await assertBaseUrlOrThrow(baseUrl);
       }
 
       const aiConfigRepo = AppDataSource.getRepository(AIConfig);
@@ -172,6 +192,11 @@ export class AIController {
 
       // Update baseUrl (allow empty string to clear it, null/undefined means keep existing)
       if (baseUrl !== undefined) {
+        if (typeof baseUrl === 'string' && baseUrl.trim()) {
+          // SSRF guard (issue #125): user-supplied base URLs must not point
+          // at internal/loopback/link-local addresses.
+          await assertBaseUrlOrThrow(baseUrl);
+        }
         config.baseUrl = baseUrl ? baseUrl.trim() : undefined;
       }
 
@@ -204,6 +229,11 @@ export class AIController {
   async testConnection(req: AuthRequest, res: Response, _next: NextFunction) {
     try {
       const { provider, apiKey, model, baseUrl } = req.body || {};
+      if (typeof baseUrl === 'string' && baseUrl.trim()) {
+        // SSRF guard (issue #125): never probe internal addresses on behalf
+        // of a user-supplied base URL.
+        await assertBaseUrlOrThrow(baseUrl);
+      }
       const result = await AIService.testConnection({
         provider,
         apiKey,
@@ -367,6 +397,12 @@ export class AIController {
 
       const trimmedKey = typeof apiKey === 'string' ? apiKey.trim() : '';
       const trimmedBaseUrl = typeof baseUrl === 'string' ? baseUrl.trim() : '';
+
+      if (trimmedBaseUrl) {
+        // SSRF guard (issue #125): reject internal/loopback/link-local base
+        // URLs before they are persisted and used for server-side requests.
+        await assertBaseUrlOrThrow(trimmedBaseUrl);
+      }
 
       if (provider !== 'ollama' && !trimmedKey) {
         throw new AppError(400, 'An API key is required for this provider.');
