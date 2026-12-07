@@ -1,9 +1,12 @@
 import crypto from 'node:crypto';
 import axios from 'axios';
+import * as dns from 'dns';
+import ipaddr from 'ipaddr.js';
 import { AppDataSource } from '../../db/data-source';
 import { Webhook, WebhookDelivery } from '../../db/entities';
 import { decrypt, encrypt } from '../../utils/crypto';
 import { logger } from '../../utils/logger';
+import { isBlockedIp } from '../../utils/ssrf-guard';
 
 export const WEBHOOK_EVENTS = [
   'recipe.created',
@@ -47,7 +50,7 @@ function toPublic(webhook: Webhook): WebhookPublic {
   };
 }
 
-export function validateWebhookUrl(rawUrl: string): string {
+export function validateWebhookUrlSyntax(rawUrl: string): string {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl.trim());
@@ -60,11 +63,64 @@ export function validateWebhookUrl(rawUrl: string): string {
   if (parsed.username || parsed.password) {
     throw new Error('Webhook URL must not contain embedded credentials');
   }
-  // Always block cloud metadata endpoints (169.254.x.x)
-  if (parsed.hostname.startsWith('169.254.')) {
-    throw new Error('Webhook URL cannot target link-local metadata addresses');
-  }
   return parsed.toString();
+}
+
+/**
+ * SSRF policy for webhook targets (issue #124).
+ *
+ * Strict mode (default): every DNS-resolved address must be globally
+ * routable, matching `isBlockedIp` in utils/ssrf-guard. Loopback, private
+ * ranges, link-local (cloud metadata), CGNAT, multicast, and IPv4-embedding
+ * transition mechanisms (6to4, Teredo, NAT64, IPv4-mapped) are all rejected.
+ *
+ * LAN mode (WEBHOOK_ALLOW_PRIVATE_NETWORKS=true): additionally allows
+ * RFC1918 private ranges, IPv6 unique-local (fc00::/7), and CGNAT, for
+ * self-hosters whose webhook targets (Home Assistant, n8n) live on the
+ * local network. Loopback, link-local/metadata, multicast, reserved, and
+ * transition mechanisms stay blocked in both modes.
+ */
+function webhookIpAllowed(ip: string): boolean {
+  if (!isBlockedIp(ip)) return true;
+  if (process.env.WEBHOOK_ALLOW_PRIVATE_NETWORKS !== 'true') return false;
+  let parsed: ipaddr.IPv4 | ipaddr.IPv6;
+  try {
+    parsed = ipaddr.parse(ip);
+  } catch {
+    return false;
+  }
+  const range = parsed.range();
+  return range === 'private' || range === 'uniqueLocal' || range === 'carrierGradeNat';
+}
+
+/**
+ * Validate a webhook target URL: syntax, then DNS resolution, then the
+ * SSRF policy above. Async because it resolves hostnames; every resolved
+ * address must pass `webhookIpAllowed`. Literal IPs skip DNS.
+ */
+export async function validateWebhookUrl(rawUrl: string): Promise<string> {
+  const normalized = validateWebhookUrlSyntax(rawUrl);
+  const parsed = new URL(normalized);
+  // WHATWG URL keeps brackets on IPv6 literals; strip them for the IP checks.
+  const bareHost = parsed.hostname.replace(/^\[|\]$/g, '');
+
+  if (ipaddr.isValid(bareHost)) {
+    if (!webhookIpAllowed(bareHost)) {
+      throw new Error('Webhook URL cannot target internal, loopback, or link-local addresses');
+    }
+    return normalized;
+  }
+
+  let addresses: dns.LookupAddress[];
+  try {
+    addresses = await dns.promises.lookup(bareHost, { all: true });
+  } catch {
+    throw new Error('Could not resolve Webhook URL host');
+  }
+  if (addresses.length === 0 || addresses.some((a) => !webhookIpAllowed(a.address))) {
+    throw new Error('Webhook URL cannot target internal, loopback, or link-local addresses');
+  }
+  return normalized;
 }
 
 export function signWebhookPayload(secret: string, timestamp: string, rawBody: string): string {
@@ -78,6 +134,47 @@ export function signWebhookPayload(secret: string, timestamp: string, rawBody: s
 function sleep(ms: number): Promise<void> {
   if (ms <= 0) return Promise.resolve();
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+const MAX_WEBHOOK_REDIRECTS = 5;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+/**
+ * POST a webhook payload, following redirects manually and re-validating
+ * every hop against the webhook SSRF policy (issue #124). Plain axios
+ * `maxRedirects` does not re-validate redirect targets, so a public URL
+ * 302-redirecting to an internal address would bypass validation entirely.
+ * The initial URL is assumed already validated by the caller.
+ */
+async function postWithGuardedRedirects(
+  url: string,
+  body: string,
+  headers: Record<string, string>
+): Promise<{ status: number }> {
+  let currentUrl = url;
+  for (let hop = 0; hop <= MAX_WEBHOOK_REDIRECTS; hop++) {
+    const res = await axios.post(currentUrl, body, {
+      headers,
+      timeout: 5000,
+      maxRedirects: 0,
+      validateStatus: () => true,
+    });
+    const location = res.headers?.location;
+    if (
+      REDIRECT_STATUSES.has(res.status) &&
+      typeof location === 'string' &&
+      location.length > 0
+    ) {
+      if (hop === MAX_WEBHOOK_REDIRECTS) {
+        throw new Error('Too many webhook redirects');
+      }
+      const nextUrl = new URL(location, currentUrl).toString();
+      currentUrl = await validateWebhookUrl(nextUrl);
+      continue;
+    }
+    return { status: res.status };
+  }
+  throw new Error('Too many webhook redirects');
 }
 
 export class WebhookService {
@@ -98,7 +195,7 @@ export class WebhookService {
     if (!name) {
       throw new Error('Webhook name is required');
     }
-    const url = validateWebhookUrl(input.url);
+    const url = await validateWebhookUrl(input.url);
     const events = Array.from(new Set(input.events)).filter((e) => VALID_EVENT_SET.has(e));
     if (events.length === 0) {
       throw new Error('At least one valid webhook event is required');
@@ -141,7 +238,7 @@ export class WebhookService {
       existing.name = trimmed;
     }
     if (typeof updates.url === 'string') {
-      existing.url = validateWebhookUrl(updates.url);
+      existing.url = await validateWebhookUrl(updates.url);
     }
     if (Array.isArray(updates.events)) {
       const filtered = Array.from(new Set(updates.events)).filter((e) => VALID_EVENT_SET.has(e));
@@ -256,15 +353,14 @@ export class WebhookService {
       attempts += 1;
       await sleep(retryDelaysMs[i]);
       try {
-        const res = await axios.post(webhook.url, rawBody, {
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Nommable-Event': event,
-            'X-Nommable-Timestamp': timestamp,
-            'X-Nommable-Signature': signature,
-          },
-          timeout: 5000,
-          validateStatus: () => true,
+        // Re-validate at delivery time: DNS may have changed since the URL
+        // was stored, and pre-fix rows may point at internal addresses.
+        const safeUrl = await validateWebhookUrl(webhook.url);
+        const res = await postWithGuardedRedirects(safeUrl, rawBody, {
+          'Content-Type': 'application/json',
+          'X-Nommable-Event': event,
+          'X-Nommable-Timestamp': timestamp,
+          'X-Nommable-Signature': signature,
         });
         statusCode = res.status;
         if (res.status >= 200 && res.status < 300) {

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import axios from 'axios';
+import dns from 'dns';
 import { AppDataSource } from '../../db/data-source';
 import { User } from '../../db/entities';
 import {
@@ -8,6 +9,22 @@ import {
   WebhookService,
 } from '../../services/webhook/webhook.service';
 import { UserRole } from '@nommable/shared';
+
+// DNS and HTTP are mocked in these tests: nothing touches a real network
+// address (issue #124 regression coverage).
+jest.mock('dns', () => ({
+  promises: { lookup: jest.fn() },
+}));
+
+const mockedLookup = dns.promises.lookup as unknown as jest.Mock;
+
+// Public address for every hostname lookup unless a test overrides it.
+const PUBLIC = [{ address: '93.184.216.34', family: 4 }];
+
+beforeEach(() => {
+  delete process.env.WEBHOOK_ALLOW_PRIVATE_NETWORKS;
+  mockedLookup.mockResolvedValue(PUBLIC);
+});
 
 describe('WebhookService (#80)', () => {
   async function createTestUser() {
@@ -25,13 +42,82 @@ describe('WebhookService (#80)', () => {
     jest.restoreAllMocks();
   });
 
-  it('rejects invalid URLs, embedded credentials, and metadata IPs', () => {
-    expect(() => validateWebhookUrl('ftp://example.com')).toThrow();
-    expect(() => validateWebhookUrl('https://user:pass@example.com/hook')).toThrow();
-    expect(() => validateWebhookUrl('http://169.254.169.254/latest/meta-data')).toThrow();
-    expect(validateWebhookUrl('https://homeassistant.local:8123/api/webhook/nommable')).toBe(
-      'https://homeassistant.local:8123/api/webhook/nommable'
+  it('rejects invalid URLs, embedded credentials, and metadata IPs', async () => {
+    await expect(validateWebhookUrl('ftp://example.com')).rejects.toThrow();
+    await expect(validateWebhookUrl('https://user:pass@example.com/hook')).rejects.toThrow(
+      /credentials/
     );
+    await expect(validateWebhookUrl('http://169.254.169.254/latest/meta-data')).rejects.toThrow(
+      /not allowed|internal/i
+    );
+  });
+
+  it('rejects literal internal, loopback, and link-local targets (issue #124)', async () => {
+    for (const url of [
+      'http://127.0.0.1:8080/hook',
+      'http://[::1]/hook',
+      'http://10.0.0.5/hook',
+      'http://192.168.1.50/hook',
+      'http://172.16.0.9/hook',
+      'http://169.254.169.254/hook',
+      'http://0.0.0.0/hook',
+    ]) {
+      await expect(validateWebhookUrl(url)).rejects.toThrow(/internal|not allowed/i);
+    }
+    // Rejected without any DNS lookup.
+    expect(mockedLookup).not.toHaveBeenCalled();
+  });
+
+  it('rejects hostnames that resolve to internal addresses', async () => {
+    mockedLookup.mockResolvedValue([{ address: '10.1.2.3', family: 4 }]);
+    await expect(validateWebhookUrl('https://evil.example.com/hook')).rejects.toThrow(
+      /internal|not allowed/i
+    );
+  });
+
+  it('rejects mixed answers where any resolved address is internal', async () => {
+    mockedLookup.mockResolvedValue([
+      { address: '93.184.216.34', family: 4 },
+      { address: '192.168.0.7', family: 4 },
+    ]);
+    await expect(validateWebhookUrl('https://mixed.example.com/hook')).rejects.toThrow(
+      /internal|not allowed/i
+    );
+  });
+
+  it('rejects unresolvable hostnames', async () => {
+    mockedLookup.mockRejectedValue(new Error('ENOTFOUND'));
+    await expect(validateWebhookUrl('https://nonexistent.example.invalid/hook')).rejects.toThrow(
+      /resolve/i
+    );
+  });
+
+  it('allows public hostnames and literal public IPs', async () => {
+    await expect(validateWebhookUrl('https://n8n.example.com/hook')).resolves.toBe(
+      'https://n8n.example.com/hook'
+    );
+    await expect(validateWebhookUrl('http://93.184.216.34/hook')).resolves.toBe(
+      'http://93.184.216.34/hook'
+    );
+  });
+
+  it('blocks private targets by default but allows them with WEBHOOK_ALLOW_PRIVATE_NETWORKS=true', async () => {
+    // Simulate mDNS: homeassistant.local resolves to a LAN address.
+    mockedLookup.mockImplementation(async (host: string) => {
+      if (host === 'homeassistant.local') return [{ address: '192.168.1.50', family: 4 }];
+      return PUBLIC;
+    });
+    await expect(validateWebhookUrl('http://192.168.1.50:8123/api/webhook')).rejects.toThrow();
+    await expect(
+      validateWebhookUrl('https://homeassistant.local:8123/api/webhook/nommable')
+    ).rejects.toThrow(/internal|not allowed/i);
+    process.env.WEBHOOK_ALLOW_PRIVATE_NETWORKS = 'true';
+    await expect(
+      validateWebhookUrl('https://homeassistant.local:8123/api/webhook/nommable')
+    ).resolves.toBe('https://homeassistant.local:8123/api/webhook/nommable');
+    // Loopback and metadata stay blocked even in LAN mode.
+    await expect(validateWebhookUrl('http://127.0.0.1/hook')).rejects.toThrow();
+    await expect(validateWebhookUrl('http://169.254.169.254/hook')).rejects.toThrow();
   });
 
   it('signs payloads with HMAC-SHA256 and logs successful deliveries', async () => {
@@ -66,6 +152,31 @@ describe('WebhookService (#80)', () => {
     expect(deliveries![0].status).toBe('success');
     expect(deliveries![0].statusCode).toBe(200);
     expect(deliveries![0].attempts).toBe(1);
+  });
+
+  it('blocks a delivery redirect to an internal address (issue #124)', async () => {
+    const user = await createTestUser();
+    await WebhookService.createWebhook(user.id, {
+      name: 'redirect hook',
+      url: 'https://public.example.com/hook',
+      events: ['recipe.created'],
+    });
+
+    const postSpy = jest
+      .spyOn(axios, 'post')
+      .mockResolvedValueOnce({
+        status: 302,
+        headers: { location: 'http://169.254.169.254/latest/meta-data/' },
+        data: '',
+      } as any);
+
+    await WebhookService.emit(user.id, 'recipe.created', { id: 'r1' }, [0]);
+
+    // The internal target was never fetched: only the initial public POST went out.
+    expect(postSpy).toHaveBeenCalledTimes(1);
+    const deliveries = await WebhookService.listDeliveries(user.id, (await WebhookService.listWebhooks(user.id))[0].id);
+    expect(deliveries![0].status).toBe('failed');
+    expect(deliveries![0].error).toMatch(/internal|not allowed/i);
   });
 
   it('retries failed deliveries with backoff and stops when disabled or deleted', async () => {
