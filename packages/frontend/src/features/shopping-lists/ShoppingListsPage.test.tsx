@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import ShoppingListsPage from './ShoppingListsPage';
 import { MealPlanShoppingListIntegration } from '../meal-plans/MealPlanShoppingListIntegration';
-import { shoppingListApi, mealPlanApi } from '@/services/api';
+import { shoppingListApi, mealPlanApi, preferencesApi } from '@/services/api';
 
 vi.mock('@/services/api', () => ({
   shoppingListApi: {
@@ -18,10 +18,16 @@ vi.mock('@/services/api', () => ({
     getMissingIngredients: vi.fn(),
     addToShoppingList: vi.fn(),
   },
+  preferencesApi: {
+    getPreferences: vi.fn(),
+    updatePreferences: vi.fn(),
+    deletePreferences: vi.fn(),
+  },
 }));
 
 const mockedShoppingListApi = vi.mocked(shoppingListApi);
 const mockedMealPlanApi = vi.mocked(mealPlanApi);
+const mockedPreferencesApi = vi.mocked(preferencesApi);
 
 const list1 = {
   id: 'list-1',
@@ -87,6 +93,59 @@ const list3 = {
   updatedAt: new Date(),
 };
 
+// Issue #22 fixtures: an item flagged as already in the pantry, and a
+// two-category list for exercising the custom category order.
+const list4 = {
+  id: 'list-4',
+  userId: 'user-1',
+  name: 'Baking List',
+  items: [
+    {
+      id: 'item-4',
+      shoppingListId: 'list-4',
+      name: 'Flour',
+      quantity: 500,
+      unit: 'g',
+      category: 'Pantry',
+      checked: false,
+      order: 0,
+      inPantry: true,
+    },
+  ],
+  createdAt: new Date(),
+  updatedAt: new Date(),
+};
+
+const list5 = {
+  id: 'list-5',
+  userId: 'user-1',
+  name: 'Order Test',
+  items: [
+    {
+      id: 'item-5a',
+      shoppingListId: 'list-5',
+      name: 'Milk',
+      quantity: 1,
+      unit: 'L',
+      category: 'Dairy',
+      checked: false,
+      order: 0,
+    },
+    {
+      id: 'item-5b',
+      shoppingListId: 'list-5',
+      name: 'Apples',
+      quantity: 6,
+      unit: 'piece',
+      category: 'Produce',
+      checked: false,
+      order: 1,
+    },
+  ],
+  createdAt: new Date(),
+  updatedAt: new Date(),
+};
+
 function renderShoppingLists(initialEntry: string, state?: unknown) {
   return render(
     <MemoryRouter initialEntries={[{ pathname: initialEntry, state }]}>
@@ -108,6 +167,7 @@ describe('ShoppingListsPage /shopping-lists/:id routing (issue #54)', () => {
       page: 1,
       pageSize: 20,
     } as any);
+    mockedPreferencesApi.getPreferences.mockResolvedValue({ data: {} } as any);
   });
 
   it('selects the list addressed by the URL id instead of the first list', async () => {
@@ -175,6 +235,96 @@ describe('ShoppingListsPage /shopping-lists/:id routing (issue #54)', () => {
     const badge = screen.getByTestId('item-sources-item-3');
     expect(badge.textContent).toBe('2 recipes');
     expect(badge.getAttribute('title')).toBe('From: Chili Night, Taco Tuesday');
+  });
+
+  it('shows the in-pantry badge on covered items (#22)', async () => {
+    mockedShoppingListApi.getAll.mockResolvedValue({
+      data: [list4],
+      total: 1,
+      totalPages: 1,
+      page: 1,
+      pageSize: 20,
+    } as any);
+    renderShoppingLists('/shopping-lists/list-4');
+
+    await waitFor(() => expect(screen.getByText(/Flour/)).toBeTruthy());
+    const badge = screen.getByTestId('item-inpantry-item-4');
+    expect(badge.textContent).toBe('in pantry');
+  });
+
+  it('sorts categories by the saved shoppingCategoryOrder preference (#22)', async () => {
+    mockedPreferencesApi.getPreferences.mockResolvedValue({
+      data: { shoppingCategoryOrder: ['Dairy', 'Produce'] },
+    } as any);
+    mockedShoppingListApi.getAll.mockResolvedValue({
+      data: [list5],
+      total: 1,
+      totalPages: 1,
+      page: 1,
+      pageSize: 20,
+    } as any);
+    renderShoppingLists('/shopping-lists/list-5');
+
+    await waitFor(() => expect(screen.getByText(/Milk/)).toBeTruthy());
+    // Default order is Produce before Dairy; the saved preference flips it.
+    const dairy = screen.getByRole('button', { name: /^Dairy/ });
+    const produce = screen.getByRole('button', { name: /^Produce/ });
+    expect(
+      dairy.compareDocumentPosition(produce) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  it('edits and saves the category order from the list header (#22)', async () => {
+    mockedShoppingListApi.getAll.mockResolvedValue({
+      data: [list5],
+      total: 1,
+      totalPages: 1,
+      page: 1,
+      pageSize: 20,
+    } as any);
+    mockedPreferencesApi.updatePreferences.mockResolvedValue({ data: {} } as any);
+    renderShoppingLists('/shopping-lists/list-5');
+
+    await waitFor(() => expect(screen.getByText(/Milk/)).toBeTruthy());
+
+    fireEvent.click(screen.getByTestId('category-order-button'));
+    await waitFor(() => expect(screen.getByTestId('category-order-list')).toBeTruthy());
+
+    const orderList = screen.getByTestId('category-order-list');
+    let rows = within(orderList).getAllByRole('listitem');
+    // Default order: Produce first, Dairy second.
+    expect(within(rows[0]).getByText('Produce')).toBeTruthy();
+    expect(within(rows[1]).getByText('Dairy')).toBeTruthy();
+
+    // Move Produce below Dairy.
+    fireEvent.click(screen.getByTestId('move-down-Produce'));
+    rows = within(screen.getByTestId('category-order-list')).getAllByRole('listitem');
+    expect(within(rows[0]).getByText('Dairy')).toBeTruthy();
+    expect(within(rows[1]).getByText('Produce')).toBeTruthy();
+
+    // Reset restores the default order.
+    fireEvent.click(screen.getByTestId('reset-category-order'));
+    rows = within(screen.getByTestId('category-order-list')).getAllByRole('listitem');
+    expect(within(rows[0]).getByText('Produce')).toBeTruthy();
+
+    // Reorder and save.
+    fireEvent.click(screen.getByTestId('move-down-Produce'));
+    fireEvent.click(screen.getByTestId('save-category-order'));
+
+    await waitFor(() => {
+      expect(mockedPreferencesApi.updatePreferences).toHaveBeenCalledTimes(1);
+    });
+    const saved = mockedPreferencesApi.updatePreferences.mock.calls[0][0];
+    const savedOrder: string[] = saved.shoppingCategoryOrder;
+    expect(savedOrder.indexOf('Dairy')).toBeLessThan(savedOrder.indexOf('Produce'));
+
+    // Modal closed and the list re-sorted accordingly.
+    await waitFor(() => expect(screen.queryByTestId('category-order-list')).toBeNull());
+    const dairy = screen.getByRole('button', { name: /^Dairy/ });
+    const produce = screen.getByRole('button', { name: /^Produce/ });
+    expect(
+      dairy.compareDocumentPosition(produce) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
   });
 });
 

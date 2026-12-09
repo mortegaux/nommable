@@ -65,6 +65,11 @@ export class UserPreferences {
   @Column('simple-array', { nullable: true })
   dashboardLayout?: string[];
 
+  // Shopping-list category order (issue #22): category names in the order
+  // the household walks the store.
+  @Column('simple-array', { name: 'shoppingCategoryOrder', nullable: true })
+  shoppingCategoryOrder?: string[];
+
   @CreateDateColumn()
   createdAt!: Date;
 

@@ -3,14 +3,7 @@ import { Check, Loader2, ShoppingCart } from 'lucide-react';
 import { mealPlanApi } from '@/services/api';
 import { useNavigate } from 'react-router-dom';
 import { useToastStore } from '@/store/toast.store';
-
-interface MissingIngredient {
-  name: string;
-  quantity?: number;
-  unit?: string;
-  recipeTitle: string;
-  recipeId: string;
-}
+import type { MissingIngredient, ShoppingPantryMode } from '@nommable/shared';
 
 interface MealPlanShoppingListIntegrationProps {
   mealPlanId: string;
@@ -25,6 +18,7 @@ export function MealPlanShoppingListIntegration({
   const [missingIngredients, setMissingIngredients] = useState<MissingIngredient[]>([]);
   const [showIngredients, setShowIngredients] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [pantryMode, setPantryMode] = useState<ShoppingPantryMode>('mark');
 
   const loadMissingIngredients = async () => {
     setLoading(true);
@@ -43,7 +37,7 @@ export function MealPlanShoppingListIntegration({
   const handleAddToShoppingList = async () => {
     setAdding(true);
     try {
-      const response = await mealPlanApi.addToShoppingList(mealPlanId);
+      const response = await mealPlanApi.addToShoppingList(mealPlanId, { pantryMode });
       toast.success(response.data.message);
       setShowIngredients(false);
       // Optionally navigate to shopping list
@@ -119,6 +113,15 @@ export function MealPlanShoppingListIntegration({
                                 ? `${ing.quantity} ${ing.unit} `
                                 : ''}
                               {ing.name}
+                              {ing.inPantry && (
+                                <span
+                                  className="ml-2 inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground"
+                                  data-testid={`in-pantry-${idx}`}
+                                >
+                                  <Check className="h-3 w-3" strokeWidth={2} aria-hidden="true" />
+                                  in pantry
+                                </span>
+                              )}
                             </li>
                           ))}
                         </ul>
@@ -126,6 +129,36 @@ export function MealPlanShoppingListIntegration({
                     ))}
                   </div>
                 </div>
+              </div>
+
+              <div
+                className="flex items-center gap-2 text-sm"
+                role="radiogroup"
+                aria-label="Pantry handling"
+              >
+                <span className="text-muted-foreground">Pantry items:</span>
+                {(
+                  [
+                    ['mark', 'Mark as in pantry'],
+                    ['exclude', 'Exclude from list'],
+                  ] as Array<[ShoppingPantryMode, string]>
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    role="radio"
+                    aria-checked={pantryMode === mode}
+                    onClick={() => setPantryMode(mode)}
+                    className={`px-3 py-1 rounded-lg border text-sm font-medium transition-colors ${
+                      pantryMode === mode
+                        ? 'border-primary bg-primary/10 text-foreground'
+                        : 'border-border bg-background text-muted-foreground hover:bg-accent'
+                    }`}
+                    data-testid={`pantry-mode-${mode}`}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
 
               <div className="flex items-center gap-2 pt-3 border-t border-border">

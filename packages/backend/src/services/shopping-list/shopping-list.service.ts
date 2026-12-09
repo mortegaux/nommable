@@ -9,10 +9,34 @@ import {
   PaginatedResponse,
   PAGINATION_DEFAULTS,
   ShoppingItemSource,
+  ShoppingPantryMode,
+  MissingIngredient,
 } from '@nommable/shared';
 import { AppError } from '../../api/middleware';
 import { SystemSettingsService } from '../settings/system-settings.service';
 import { ingredientNormalizationService } from '../pantry/ingredient-normalization.service';
+import { pantryCoverageService, PantryIndex } from './pantry-coverage.service';
+import { categorizeAisle } from './aisle-categorizer';
+
+/** One aggregated ingredient line from a meal plan (issue #22 canonical path). */
+interface AggregatedIngredient {
+  /** Display name — the original ingredient text of the first occurrence. */
+  name: string;
+  normalizedName: string;
+  quantity: number;
+  unit: string;
+  category?: string;
+  sources: ShoppingItemSource[];
+}
+
+/** An aggregated line after pantry evaluation. */
+interface CoveredIngredient extends AggregatedIngredient {
+  inPantry: boolean;
+  /** On-hand amount in this line's unit when the pantry has a match (0 = none). */
+  coveredBy: number;
+  /** Amount still needed after pantry subtraction, in this line's unit. */
+  remaining: number;
+}
 
 export class ShoppingListService {
   private shoppingListRepo: Repository<ShoppingList>;
@@ -119,78 +143,306 @@ export class ShoppingListService {
     return this.findById(shoppingList.id, userId);
   }
 
-  async createFromMealPlan(userId: string, mealPlanId: string): Promise<ShoppingList> {
+  /**
+   * Canonical meal-plan → shopping-list aggregation (issue #22).
+   *
+   * Scales every ingredient by the meal's serving count relative to the
+   * recipe's yield, merges duplicates by normalized ingredient name with
+   * unit-safe conversion (500 g + 0.5 kg → one 1 kg line; 1 cup + 240 ml →
+   * one 2 cup line), and keeps recipe provenance on every line. Ingredients
+   * whose units are incompatible (a cup of flour vs grams of flour) stay as
+   * separate lines rather than being wrongly summed.
+   */
+  private aggregateMealPlanIngredients(mealPlan: MealPlan): AggregatedIngredient[] {
+    // Group lines by normalized name; within a group, lines with compatible
+    // base units merge, incompatible ones (volume vs mass) stay separate.
+    const groups = new Map<string, AggregatedIngredient[]>();
+
+    for (const meal of mealPlan.meals) {
+      if (!meal.recipe?.ingredients) continue;
+      const multiplier = (meal.servings || 1) / (meal.recipe.servings || 1);
+
+      for (const ing of meal.recipe.ingredients) {
+        const normalizedName = ingredientNormalizationService.normalizeName(ing.name);
+        if (!normalizedName) continue;
+        const scaledQuantity = (ing.quantity ?? 0) * multiplier;
+        const unit = ingredientNormalizationService.normalizeUnit(ing.unit || 'piece');
+
+        const group = groups.get(normalizedName) ?? [];
+        let line = group.find((l) =>
+          ingredientNormalizationService.calculateMergedQuantity(
+            l.quantity,
+            l.unit,
+            scaledQuantity,
+            unit
+          ) !== null
+        );
+
+        if (line) {
+          line.quantity = ingredientNormalizationService.calculateMergedQuantity(
+            line.quantity,
+            line.unit,
+            scaledQuantity,
+            unit
+          )!;
+        } else {
+          line = {
+            name: ing.name,
+            normalizedName,
+            quantity: scaledQuantity,
+            unit,
+            category: categorizeAisle(ing.name),
+            sources: [],
+          };
+          group.push(line);
+          groups.set(normalizedName, group);
+        }
+        this.pushSource(line, meal.recipe.id, meal.recipe.title);
+      }
+    }
+
+    return [...groups.values()].flat();
+  }
+
+  /**
+   * Evaluate pantry coverage for aggregated lines (issue #22). Matching is
+   * quantity-aware and unit-safe via PantryCoverageService — a pantry "bar"
+   * no longer marks "barbecue sauce" as covered.
+   */
+  private async evaluatePantryCoverage(
+    userId: string,
+    lines: AggregatedIngredient[]
+  ): Promise<CoveredIngredient[]> {
+    if (!lines.length) return [];
+    const index: PantryIndex = await pantryCoverageService.buildIndex(userId);
+    return lines.map((line) => {
+      const coverage = pantryCoverageService.evaluate(index, line.name, line.quantity, line.unit);
+      return {
+        ...line,
+        inPantry: coverage.covered,
+        coveredBy: coverage.onHand,
+        remaining: coverage.remaining,
+      };
+    });
+  }
+
+  /**
+   * Apply the pantry mode to evaluated lines (issue #22, decision 3):
+   * - `mark`: every line stays, covered lines keep full quantity and carry
+   *   the `inPantry` flag.
+   * - `exclude`: fully covered lines are dropped; partially covered lines
+   *   are reduced to the amount still needed.
+   */
+  private applyPantryMode(
+    lines: CoveredIngredient[],
+    mode: ShoppingPantryMode
+  ): (CoveredIngredient & { quantity: number })[] {
+    if (mode === 'mark') return lines;
+    return lines
+      .filter((line) => !line.inPantry)
+      .map((line) => ({
+        ...line,
+        inPantry: false,
+        // Partially covered lines buy only the remainder; uncovered lines
+        // keep their full quantity (remaining === quantity when on-hand is 0).
+        quantity: line.remaining,
+      }));
+  }
+
+  private async loadMealPlanForGeneration(userId: string, mealPlanId: string): Promise<MealPlan> {
     const sharedMealPlans = await SystemSettingsService.isSharedMealPlansEnabled();
     const mealPlan = await this.mealPlanRepo.findOne({
       where: sharedMealPlans ? { id: mealPlanId } : { id: mealPlanId, userId },
       relations: ['meals', 'meals.recipe', 'meals.recipe.ingredients'],
+      order: { meals: { date: 'ASC' } },
     });
-
     if (!mealPlan) {
       throw new AppError(404, 'Meal plan not found');
     }
+    return mealPlan;
+  }
+
+  private static parsePantryMode(value: unknown): ShoppingPantryMode {
+    if (value === undefined || value === null || value === '') return 'mark';
+    if (value === 'mark' || value === 'exclude') return value;
+    throw new AppError(400, "pantryMode must be 'mark' or 'exclude'");
+  }
+
+  /**
+   * Create a shopping list from a meal plan. This is the canonical
+   * generation path (issue #22, decision 1): serving-scaled, unit-safe
+   * merging, recipe provenance, and pantry mark/exclude handling.
+   */
+  async createFromMealPlan(
+    userId: string,
+    mealPlanId: string,
+    options: { pantryMode?: unknown; name?: string } = {}
+  ): Promise<ShoppingList> {
+    const pantryMode = ShoppingListService.parsePantryMode(options.pantryMode);
+    const mealPlan = await this.loadMealPlanForGeneration(userId, mealPlanId);
+    const lines = await this.evaluatePantryCoverage(
+      userId,
+      this.aggregateMealPlanIngredients(mealPlan)
+    );
+    const finalLines = this.applyPantryMode(lines, pantryMode);
 
     const shoppingList = this.shoppingListRepo.create({
       userId,
-      name: `Shopping List for ${mealPlan.name}`,
+      name: options.name || `Shopping List for ${mealPlan.name}`,
       mealPlanId,
     });
-
     await this.shoppingListRepo.save(shoppingList);
 
-    const ingredientMap = new Map<string, { quantity: number; unit: string; sources: ShoppingItemSource[] }>();
-
-    for (const meal of mealPlan.meals) {
-      if (!meal.recipe?.ingredients) continue;
-
-      const servingMultiplier = meal.servings / (meal.recipe.servings || 1);
-
-      for (const ing of meal.recipe.ingredients) {
-        const normalizedName = ingredientNormalizationService.normalizeName(ing.name);
-        const normalizedUnit = ingredientNormalizationService.normalizeUnit(ing.unit || 'piece');
-        const key = `${normalizedName}-${normalizedUnit}`;
-
-        const existing = ingredientMap.get(key);
-
-        if (existing) {
-          existing.quantity += ((ing.quantity || 0) * servingMultiplier);
-          this.pushSource(existing, meal.recipe.id, meal.recipe.title);
-        } else {
-          const entry = {
-            quantity: (ing.quantity || 0) * servingMultiplier,
-            unit: normalizedUnit,
-            sources: [] as ShoppingItemSource[],
-          };
-          this.pushSource(entry, meal.recipe.id, meal.recipe.title);
-          ingredientMap.set(key, entry);
-        }
-      }
-    }
-
-    const items: ShoppingListItem[] = [];
-    let order = 0;
-
-    for (const [key, data] of ingredientMap.entries()) {
-      const name = key.split('-')[0];
-      items.push(
-        this.shoppingListItemRepo.create({
-          shoppingListId: shoppingList.id,
-          name,
-          quantity: Math.round(data.quantity * 100) / 100,
-          unit: data.unit,
-          checked: false,
-          recipeId: data.sources[0]?.recipeId,
-          sources: data.sources,
-          order: order++,
-        })
-      );
-    }
+    const items: ShoppingListItem[] = finalLines.map((line, index) =>
+      this.shoppingListItemRepo.create({
+        shoppingListId: shoppingList.id,
+        name: line.name,
+        quantity: Math.round(line.quantity * 100) / 100,
+        unit: line.unit,
+        category: line.category,
+        checked: false,
+        recipeId: line.sources[0]?.recipeId,
+        sources: line.sources,
+        inPantry: line.inPantry,
+        order: index,
+      })
+    );
 
     if (items.length) {
       await this.shoppingListItemRepo.save(items);
     }
 
     return this.findById(shoppingList.id, userId);
+  }
+
+  /**
+   * Missing-ingredients preview for the meal-plan modal (issue #22).
+   * Returns EVERY aggregated ingredient line with pantry flags — the modal
+   * shows which items the pantry already covers and lets the user pick the
+   * pantry mode before adding. `count` is the number of lines that still
+   * need to be bought. The response envelope matches the pre-#22 route:
+   * `{ missingIngredients, count }`.
+   */
+  async getMissingIngredients(
+    userId: string,
+    mealPlanId: string
+  ): Promise<{ missingIngredients: MissingIngredient[]; count: number }> {
+    const mealPlan = await this.loadMealPlanForGeneration(userId, mealPlanId);
+    const lines = await this.evaluatePantryCoverage(
+      userId,
+      this.aggregateMealPlanIngredients(mealPlan)
+    );
+
+    const missingIngredients: MissingIngredient[] = lines.map((line) => ({
+      name: line.name,
+      quantity: line.quantity > 0 ? Math.round(line.quantity * 100) / 100 : undefined,
+      unit: line.unit,
+      recipeTitle: line.sources[0]?.name ?? '',
+      recipeId: line.sources[0]?.recipeId ?? '',
+      inPantry: line.inPantry,
+      coveredBy: line.coveredBy > 0 ? line.coveredBy : undefined,
+      category: line.category,
+    }));
+
+    return {
+      missingIngredients,
+      count: missingIngredients.filter((m) => !m.inPantry).length,
+    };
+  }
+
+  /**
+   * Add meal-plan ingredients to a shopping list (issue #22, decision 1 —
+   * replaces ShoppingListIntegrationService). Uses the canonical generation
+   * path, then merges each line into the target list: an existing unchecked
+   * item with the same normalized name and compatible units absorbs the
+   * quantity; otherwise a new line is appended.
+   *
+   * Target list: `shoppingListId` when provided (ownership-checked), else
+   * find-or-create the user's "Meal Plan Ingredients" list.
+   */
+  async addMissingIngredientsToList(
+    userId: string,
+    mealPlanId: string,
+    options: { shoppingListId?: string; pantryMode?: unknown } = {}
+  ): Promise<{ shoppingList: ShoppingList; addedCount: number }> {
+    const pantryMode = ShoppingListService.parsePantryMode(options.pantryMode);
+    const mealPlan = await this.loadMealPlanForGeneration(userId, mealPlanId);
+    const lines = await this.evaluatePantryCoverage(
+      userId,
+      this.aggregateMealPlanIngredients(mealPlan)
+    );
+    const finalLines = this.applyPantryMode(lines, pantryMode);
+
+    let shoppingList: ShoppingList;
+    if (options.shoppingListId) {
+      shoppingList = await this.findById(options.shoppingListId, userId);
+    } else {
+      let existing = await this.shoppingListRepo.findOne({
+        where: { name: 'Meal Plan Ingredients', userId },
+      });
+      if (!existing) {
+        existing = this.shoppingListRepo.create({ userId, name: 'Meal Plan Ingredients' });
+        await this.shoppingListRepo.save(existing);
+      }
+      shoppingList = existing;
+    }
+
+    const existingItems = await this.shoppingListItemRepo.find({
+      where: { shoppingListId: shoppingList.id },
+      order: { order: 'ASC' },
+    });
+    let maxOrder = existingItems.reduce((max, i) => Math.max(max, i.order), -1);
+
+    let addedCount = 0;
+    for (const line of finalLines) {
+      const mergeTarget = existingItems.find(
+        (i) =>
+          !i.checked &&
+          ingredientNormalizationService.normalizeName(i.name) === line.normalizedName &&
+          ingredientNormalizationService.calculateMergedQuantity(
+            i.quantity ?? 0,
+            i.unit || 'piece',
+            line.quantity,
+            line.unit
+          ) !== null
+      );
+
+      if (mergeTarget) {
+        mergeTarget.quantity = Math.round(
+          ingredientNormalizationService.calculateMergedQuantity(
+            mergeTarget.quantity ?? 0,
+            mergeTarget.unit || 'piece',
+            line.quantity,
+            line.unit
+          )! * 100
+        ) / 100;
+        for (const source of line.sources) {
+          this.pushSource(mergeTarget, source.recipeId, source.name);
+        }
+        mergeTarget.inPantry = mergeTarget.inPantry || line.inPantry;
+        mergeTarget.category = mergeTarget.category || line.category;
+        await this.shoppingListItemRepo.save(mergeTarget);
+        addedCount++;
+        continue;
+      }
+
+      const item = this.shoppingListItemRepo.create({
+        shoppingListId: shoppingList.id,
+        name: line.name,
+        quantity: Math.round(line.quantity * 100) / 100,
+        unit: line.unit,
+        category: line.category,
+        checked: false,
+        recipeId: line.sources[0]?.recipeId,
+        sources: line.sources,
+        inPantry: line.inPantry,
+        order: ++maxOrder,
+      });
+      await this.shoppingListItemRepo.save(item);
+      addedCount++;
+    }
+
+    return { shoppingList: await this.findById(shoppingList.id, userId), addedCount };
   }
 
   async findAll(

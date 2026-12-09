@@ -9,6 +9,7 @@ import { AddRecipeShareAndImportStatus1793000000000 } from './migrations/1793000
 import { AddIngredientOriginalText1794000000000 } from './migrations/1794000000000-AddIngredientOriginalText';
 import { AddImportReview1795000000000 } from './migrations/1795000000000-AddImportReview';
 import { AddShoppingItemSources1796000000000 } from './migrations/1796000000000-AddShoppingItemSources';
+import { AddPantryFlagAndCategoryOrder1797000000000 } from './migrations/1797000000000-AddPantryFlagAndCategoryOrder';
 
 export const AppDataSource = new DataSource({
   type: 'better-sqlite3',
@@ -26,6 +27,7 @@ export const AppDataSource = new DataSource({
     AddIngredientOriginalText1794000000000,
     AddImportReview1795000000000,
     AddShoppingItemSources1796000000000,
+    AddPantryFlagAndCategoryOrder1797000000000,
   ],
   subscribers: [],
 });

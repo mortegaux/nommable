@@ -21,10 +21,11 @@ export class ShoppingListController {
 
   async createFromMealPlan(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const { mealPlanId } = req.body;
+      const { mealPlanId, pantryMode, name } = req.body ?? {};
       const shoppingList = await this.shoppingListService.createFromMealPlan(
         req.userId!,
-        mealPlanId
+        mealPlanId,
+        { pantryMode, name }
       );
       res.status(201).json(shoppingList);
     } catch (error) {

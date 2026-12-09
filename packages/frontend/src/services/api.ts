@@ -290,8 +290,10 @@ export const mealPlanApi = {
   commitPreview: (data: any) => api.post('/meal-plans/commit', data),
   // Shopping list integration
   getMissingIngredients: (id: string) => api.get(`/meal-plans/${id}/missing-ingredients`),
-  addToShoppingList: (id: string, shoppingListId?: string) =>
-    api.post(`/meal-plans/${id}/add-to-shopping-list`, { shoppingListId }),
+  addToShoppingList: (
+    id: string,
+    options?: { shoppingListId?: string; pantryMode?: 'mark' | 'exclude' }
+  ) => api.post(`/meal-plans/${id}/add-to-shopping-list`, options ?? {}),
 };
 
 // Meal Plan Template API

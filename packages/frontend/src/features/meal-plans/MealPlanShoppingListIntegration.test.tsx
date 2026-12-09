@@ -76,8 +76,60 @@ describe('MealPlanShoppingListIntegration (#111)', () => {
     fireEvent.click(screen.getByRole('button', { name: /add to shopping list/i }));
 
     await waitFor(() => {
-      expect(mockedMealPlanApi.addToShoppingList).toHaveBeenCalledWith('plan-1');
+      expect(mockedMealPlanApi.addToShoppingList).toHaveBeenCalledWith('plan-1', {
+        pantryMode: 'mark',
+      });
       expect(screen.getByTestId('location')).toHaveTextContent('/shopping-lists/list-99');
+    });
+  });
+
+  it('shows in-pantry badges and passes the selected pantry mode (issue #22)', async () => {
+    mockedMealPlanApi.getMissingIngredients.mockResolvedValue({
+      data: {
+        missingIngredients: [
+          {
+            name: 'Tomatoes',
+            quantity: 4,
+            unit: 'pcs',
+            recipeTitle: 'Pasta Sauce',
+            recipeId: 'r-1',
+            inPantry: true,
+          },
+          { name: 'Basil', recipeTitle: 'Pasta Sauce', recipeId: 'r-1' },
+        ],
+      },
+    } as any);
+
+    mockedMealPlanApi.addToShoppingList.mockResolvedValue({
+      data: {
+        message: 'Added 2 ingredients to shopping list',
+        shoppingList: { id: 'list-99' },
+      },
+    } as any);
+
+    renderIntegration('plan-4');
+
+    fireEvent.click(screen.getByRole('button', { name: /check missing ingredients/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Found 2 ingredients you need to buy/i)).toBeInTheDocument();
+    });
+    // Covered item gets the badge; uncovered item does not
+    expect(screen.getByTestId('in-pantry-0')).toBeInTheDocument();
+    expect(screen.getByText('in pantry')).toBeInTheDocument();
+    expect(screen.queryAllByText('in pantry')).toHaveLength(1);
+
+    // Default mode is mark; switch to exclude and add
+    expect(screen.getByTestId('pantry-mode-mark')).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByTestId('pantry-mode-exclude'));
+    expect(screen.getByTestId('pantry-mode-exclude')).toHaveAttribute('aria-checked', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: /add to shopping list/i }));
+
+    await waitFor(() => {
+      expect(mockedMealPlanApi.addToShoppingList).toHaveBeenCalledWith('plan-4', {
+        pantryMode: 'exclude',
+      });
     });
   });
 
