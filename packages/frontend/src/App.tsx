@@ -35,6 +35,7 @@ import CollectionDetailPage from '@/features/collections/CollectionDetailPage';
 import NotFoundPage from '@/features/errors/NotFoundPage';
 import FeedbackInboxPage from '@/features/feedback/FeedbackInboxPage';
 import SetupWizardPage from '@/features/setup/SetupWizardPage';
+import GuestRecipePage from '@/pages/GuestRecipePage';
 
 function TransientAuthError() {
   const checkAuth = useAuthStore((state) => state.checkAuth);
@@ -129,6 +130,9 @@ function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/setup" element={<SetupWizardPage />} />
+        {/* Public read-only recipe view for share links - issue #29.
+            Outside ProtectedRoute: share-link visitors are unauthenticated. */}
+        <Route path="/recipes/share/:token" element={<GuestRecipePage />} />
         <Route
           path="/login"
           element={

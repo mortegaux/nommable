@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { RecipeController } from '../controllers/recipe.controller';
+import { RecipeShareController } from '../controllers/recipe-share.controller';
 import { authMiddleware } from '../middleware';
 import {
   recipeImageUpload,
@@ -31,6 +32,13 @@ const importLimiter = rateLimit({
 
 const router: Router = Router();
 const controller = new RecipeController();
+const shareController = new RecipeShareController();
+
+// Public guest view for recipe share links (issue #29). Registered BEFORE
+// authMiddleware: tokens are 256-bit random so enumeration is infeasible,
+// and the global API limiter still applies per IP. Invalid/expired/revoked/
+// exhausted links all return the same 404.
+router.get('/share/:token', shareController.getGuestRecipe.bind(shareController));
 
 router.use(authMiddleware);
 
@@ -46,6 +54,11 @@ router.get('/suggestions', controller.getSuggestions.bind(controller));
 // would match /:id with id="failed-imports".
 router.get('/failed-imports', controller.getFailedImports.bind(controller));
 router.post('/check-duplicate', controller.checkDuplicate.bind(controller));
+// Recipe share links (issue #29). Registered before the /:id catch-alls,
+// following the static-path convention above.
+router.post('/:id/shares', shareController.create.bind(shareController));
+router.get('/:id/shares', shareController.list.bind(shareController));
+router.delete('/shares/:shareId', shareController.revoke.bind(shareController));
 router.get('/:id', controller.findById.bind(controller));
 router.put('/:id', controller.update.bind(controller));
 router.delete('/:id', controller.delete.bind(controller));
