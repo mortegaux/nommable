@@ -43,13 +43,13 @@ describe('Swagger docs gate (#130)', () => {
       // is safe to require.
       process.env.NODE_ENV = 'production';
       jest.resetModules();
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
       const prodConfig = require('../../config').config;
       expect(prodConfig.swagger.enabled).toBe(false);
 
       process.env.NODE_ENV = 'development';
       jest.resetModules();
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
       const devConfig = require('../../config').config;
       expect(devConfig.swagger.enabled).toBe(true);
 
@@ -57,7 +57,7 @@ describe('Swagger docs gate (#130)', () => {
       process.env.SWAGGER_ENABLED = 'true';
       process.env.NODE_ENV = 'production';
       jest.resetModules();
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
       const overrideConfig = require('../../config').config;
       expect(overrideConfig.swagger.enabled).toBe(true);
     } finally {

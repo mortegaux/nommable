@@ -82,7 +82,7 @@ describe('Encryption key resolution (#129)', () => {
   // current environment — simulates a process boot.
   function freshCrypto(): typeof import('../../utils/crypto') {
     jest.resetModules();
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     return require('../../utils/crypto');
   }
 

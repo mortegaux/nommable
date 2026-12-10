@@ -530,7 +530,6 @@ export const ImportReviewPage = () => {
 
   useEffect(() => {
     fetchQueue();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleConfirm = async (id: string) => {
