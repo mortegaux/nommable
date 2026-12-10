@@ -1,10 +1,11 @@
 manifestVersion: 1
 id: nommable
+storage:
+  dataRoot: data
 category: files
 name: Nommable
-version: "1.0.0"
+version: "1.3.0"
 tagline: Self-hosted recipe manager, meal planner, pantry tracker & smart kitchen assistant
-icon: https://raw.githubusercontent.com/mortegaux/nommable/main/packages/frontend/public/logo.png
 description: >-
   Nommable is a self-hosted recipe management and kitchen organization platform built to run in a
   single lightweight container backed by SQLite.
@@ -27,18 +28,20 @@ description: >-
   - Granular Household Sharing: Choose Shared Library mode (with optional recipe creator attribution) or Per-User Private Library mode during the first-run setup wizard (/setup).
 
   - Optional BYOK AI: Bring your own API key (Google Gemini, OpenAI, Anthropic, or local Ollama) for recipe generation, ingredient substitutions, and AI food photography.
+releaseNotes: ""
+
 developer: Nommable
 website: https://github.com/mortegaux/nommable
 dependencies: []
 repo: https://github.com/mortegaux/nommable
 support: https://github.com/mortegaux/nommable/issues
+
 port: 8992
 gallery: []
 path: ""
+
 defaultUsername: ""
 defaultPassword: ""
-releaseNotes: >-
-  Initial Umbrel release of Nommable 1.0.0 featuring single-container SQLite storage, Better Auth
-  sessions, and the 5-step first-run onboarding wizard (/setup).
+
 submitter: mortegaux
 submission: https://github.com/mortegaux/nommable

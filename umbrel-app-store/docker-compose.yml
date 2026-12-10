@@ -5,10 +5,9 @@ services:
     environment:
       APP_HOST: nommable_web_1
       APP_PORT: 3001
-      PROXY_AUTH_ADD: "false"
 
   web:
-    image: ghcr.io/mortegaux/nommable:1.0.0
+    image: ghcr.io/mortegaux/nommable:v1.3.0@sha256:fbd787081c7196bf9e5126995fa64b2f9ed0a6cdf44ae87de35d80d38deca7ac
     restart: on-failure
     stop_grace_period: 1m
     environment:
@@ -19,6 +18,6 @@ services:
       UPLOAD_DIR: /data/uploads
       BETTER_AUTH_SECRET: ${APP_SEED}
       ENCRYPTION_KEY: ${APP_PASSWORD}
-      CORS_ORIGIN: http://${DEVICE_DOMAIN_NAME}:8992
+      CORS_ORIGIN: http://${DEVICE_DOMAIN_NAME}:8992,https://${DEVICE_DOMAIN_NAME}:8992
     volumes:
       - ${APP_DATA_DIR}/data:/data
