@@ -49,6 +49,10 @@ interface Config {
   encryption: {
     key: string;
   };
+  swagger: {
+    /** Whether the /api/docs Swagger surface is mounted. */
+    enabled: boolean;
+  };
   smtp: {
     host: string | undefined;
     port: number;
@@ -146,8 +150,21 @@ function resolveDatabasePath(): string {
 
 const authSecret = resolveAuthSecret();
 
+const nodeEnv = process.env.NODE_ENV || 'development';
+
+// The Swagger surface exposes the full API shape to anyone who can reach the
+// server (issue #130). Default: on in dev/test, OFF in production; override
+// explicitly with SWAGGER_ENABLED=true|false.
+function resolveSwaggerEnabled(env: string): boolean {
+  const override = process.env.SWAGGER_ENABLED;
+  if (override !== undefined) {
+    return override === 'true';
+  }
+  return env !== 'production';
+}
+
 export const config: Config = {
-  env: process.env.NODE_ENV || 'development',
+  env: nodeEnv,
   port: parseInt(process.env.PORT || '3001', 10),
   host: process.env.HOST || 'localhost',
 
@@ -193,6 +210,9 @@ export const config: Config = {
 
   encryption: {
     key: resolveEncryptionKey(authSecret),
+  },
+  swagger: {
+    enabled: resolveSwaggerEnabled(nodeEnv),
   },
   smtp: {
     host: process.env.SMTP_HOST || undefined,

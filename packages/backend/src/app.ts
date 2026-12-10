@@ -79,15 +79,19 @@ export function createApp(): express.Express {
     res.json({ status: 'ok' });
   });
 
-  // Swagger API documentation
-  app.use(
-    '/api/docs',
-    swaggerUi.serve,
-    swaggerUi.setup(swaggerSpec, {
-      customSiteTitle: 'Nommable API Documentation',
-      customCss: '.swagger-ui .topbar { display: none }',
-    })
-  );
+  // Swagger API documentation — gated by config (issue #130): off by
+  // default in production so the API surface is not exposed to anyone
+  // reachable. Override with SWAGGER_ENABLED=true|false.
+  if (config.swagger.enabled) {
+    app.use(
+      '/api/docs',
+      swaggerUi.serve,
+      swaggerUi.setup(swaggerSpec, {
+        customSiteTitle: 'Nommable API Documentation',
+        customCss: '.swagger-ui .topbar { display: none }',
+      })
+    );
+  }
 
   // API routes
   app.use('/api', routes);
