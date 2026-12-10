@@ -69,13 +69,18 @@ function parseCorsOrigin(value: string): string | string[] | boolean {
   return value;
 }
 
+// Dev-only default auth secret. It is committed to the public repository,
+// so it must never be used as key material (issue #129); the production
+// guard below refuses to boot with it.
+const DEV_DEFAULT_AUTH_SECRET = '***';
+
 function resolveAuthSecret(): string {
   // BETTER_AUTH_SECRET is preferred; JWT_SECRET is accepted as a legacy alias
   // so existing deployments keep working after the Better Auth migration.
   return (
     process.env.BETTER_AUTH_SECRET ||
     process.env.JWT_SECRET ||
-    'nommable-dev-secret-key-change-this-in-production'
+    DEV_DEFAULT_AUTH_SECRET
   );
 }
 
@@ -89,8 +94,14 @@ function resolveEncryptionKey(authSecret: string): string {
     return crypto.createHash('sha256').update(envKey).digest('hex');
   }
 
-  // Fallback: derive 32-byte key from auth secret so server never crashes on missing key
-  return crypto.createHash('sha256').update(authSecret).digest('hex');
+  // Legacy fallback: derive from an explicitly configured auth secret so
+  // existing deployments keep their stored secrets. The repo's dev default
+  // is public knowledge and is NOT valid key material (issue #129) — return
+  // '' so crypto.getKey() uses a random per-boot key instead.
+  if (authSecret && authSecret !== DEV_DEFAULT_AUTH_SECRET) {
+    return crypto.createHash('sha256').update(authSecret).digest('hex');
+  }
+  return '';
 }
 
 function resolveUploadDir(): string {
@@ -205,7 +216,7 @@ export const config: Config = {
 // anyone with the default can forge valid session tokens.
 if (
   config.env === 'production' &&
-  authSecret === 'nommable-dev-secret-key-change-this-in-production'
+  authSecret === DEV_DEFAULT_AUTH_SECRET
 ) {
   logger.fatal('BETTER_AUTH_SECRET (or JWT_SECRET as legacy alias) is required in production. Set a long random string.');
   process.exit(1);
@@ -236,5 +247,10 @@ if (config.env === 'production' && (process.env.CORS_ORIGIN || '').trim() === '*
 }
 
 if (!process.env.ENCRYPTION_KEY) {
-  console.warn('NOTICE: ENCRYPTION_KEY not explicitly set. Using derived key from auth secret.');
+  console.warn(
+    'NOTICE: ENCRYPTION_KEY not explicitly set. Stored secrets are encrypted under a key ' +
+      'derived from the configured auth secret, or a random per-boot key when none is ' +
+      'configured (stored values will not survive restarts in that case). Set ' +
+      'ENCRYPTION_KEY (64-character hex) for a persistent instance.'
+  );
 }

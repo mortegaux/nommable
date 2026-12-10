@@ -337,40 +337,51 @@ export class WebhookService {
     const rawBody = JSON.stringify(payload);
 
     let secret = '';
+    let secretUnavailable = false;
     try {
       secret = decrypt(webhook.secretEncrypted);
     } catch {
-      secret = '';
+      // Fail closed (issue #128): never sign with an empty key — an
+      // empty-key HMAC is deterministic and forgeable, and receivers get
+      // no signal that verification is meaningless. Skip the outbound
+      // request and record the failure so operators re-enter the secret.
+      secretUnavailable = true;
     }
-    const signature = signWebhookPayload(secret, timestamp, rawBody);
 
     let status: 'success' | 'failed' = 'failed';
     let statusCode: number | null = null;
     let errorMsg: string | null = null;
     let attempts = 0;
 
-    for (let i = 0; i < retryDelaysMs.length; i++) {
-      attempts += 1;
-      await sleep(retryDelaysMs[i]);
-      try {
-        // Re-validate at delivery time: DNS may have changed since the URL
-        // was stored, and pre-fix rows may point at internal addresses.
-        const safeUrl = await validateWebhookUrl(webhook.url);
-        const res = await postWithGuardedRedirects(safeUrl, rawBody, {
-          'Content-Type': 'application/json',
-          'X-Nommable-Event': event,
-          'X-Nommable-Timestamp': timestamp,
-          'X-Nommable-Signature': signature,
-        });
-        statusCode = res.status;
-        if (res.status >= 200 && res.status < 300) {
-          status = 'success';
-          errorMsg = null;
-          break;
+    if (secretUnavailable) {
+      errorMsg =
+        'Signing secret unavailable (decryption failed) — delivery skipped; re-enter the webhook secret';
+    } else {
+      const signature = signWebhookPayload(secret, timestamp, rawBody);
+
+      for (let i = 0; i < retryDelaysMs.length; i++) {
+        attempts += 1;
+        await sleep(retryDelaysMs[i]);
+        try {
+          // Re-validate at delivery time: DNS may have changed since the URL
+          // was stored, and pre-fix rows may point at internal addresses.
+          const safeUrl = await validateWebhookUrl(webhook.url);
+          const res = await postWithGuardedRedirects(safeUrl, rawBody, {
+            'Content-Type': 'application/json',
+            'X-Nommable-Event': event,
+            'X-Nommable-Timestamp': timestamp,
+            'X-Nommable-Signature': signature,
+          });
+          statusCode = res.status;
+          if (res.status >= 200 && res.status < 300) {
+            status = 'success';
+            errorMsg = null;
+            break;
+          }
+          errorMsg = `HTTP ${res.status}`;
+        } catch (err: any) {
+          errorMsg = err?.message || 'Request failed';
         }
-        errorMsg = `HTTP ${res.status}`;
-      } catch (err: any) {
-        errorMsg = err?.message || 'Request failed';
       }
     }
 
