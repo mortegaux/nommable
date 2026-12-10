@@ -5,13 +5,32 @@ const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 16;
 const AUTH_TAG_LENGTH = 16;
 
+// Random per-boot key used when no key material is configured (issue #129).
+// Cached so encrypt/decrypt stay consistent within a process; ciphertexts
+// from previous boots will not decrypt after a restart, which is why this
+// fallback warns loudly instead of using publicly known key material.
+let ephemeralKey: Buffer | null = null;
+
+function getEphemeralKey(): Buffer {
+  if (!ephemeralKey) {
+    ephemeralKey = crypto.randomBytes(32);
+    console.warn(
+      'SECURITY: No ENCRYPTION_KEY or explicit auth secret configured. Using a random ' +
+        'per-boot encryption key — stored secrets (AI keys, webhook secrets) from previous ' +
+        'runs will not decrypt, and new ones will not survive restarts. Set ENCRYPTION_KEY ' +
+        '(64-character hex) for a persistent instance.'
+    );
+  }
+  return ephemeralKey;
+}
+
 function getKey(): Buffer {
   const keyHex = config.encryption?.key || process.env.ENCRYPTION_KEY || '';
   if (keyHex && /^[0-9a-fA-F]{64}$/.test(keyHex)) {
     return Buffer.from(keyHex, 'hex');
   }
-  const fallback = config.auth?.secret || process.env.BETTER_AUTH_SECRET || process.env.JWT_SECRET || 'nommable-default-secret-key';
-  return crypto.createHash('sha256').update(fallback).digest();
+  // Issue #129: never fall back to a hardcoded, publicly known key literal.
+  return getEphemeralKey();
 }
 
 export function encrypt(plaintext: string): string {

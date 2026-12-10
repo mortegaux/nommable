@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import axios from 'axios';
 import dns from 'dns';
 import { AppDataSource } from '../../db/data-source';
-import { User } from '../../db/entities';
+import { User, Webhook } from '../../db/entities';
 import {
   signWebhookPayload,
   validateWebhookUrl,
@@ -207,5 +207,33 @@ describe('WebhookService (#80)', () => {
     // Deleting removes the webhook
     expect(await WebhookService.deleteWebhook(user.id, webhook.id)).toBe(true);
     expect(await WebhookService.listWebhooks(user.id)).toHaveLength(0);
+  });
+
+  it('fails closed when the stored signing secret cannot be decrypted (#128)', async () => {
+    const user = await createTestUser();
+    const { webhook } = await WebhookService.createWebhook(user.id, {
+      name: 'Broken hook',
+      url: 'https://example.com/hook',
+      events: ['recipe.created'],
+    });
+
+    // Simulate a key rotation or backup restore: the stored ciphertext can
+    // no longer be decrypted with the current key.
+    const repo = AppDataSource.getRepository(Webhook);
+    await repo.update(webhook.id, { secretEncrypted: 'aGk=:aGk=:aGk=' });
+
+    const postSpy = jest.spyOn(axios, 'post').mockResolvedValue({ status: 200, data: 'ok' } as any);
+
+    await WebhookService.emit(user.id, 'recipe.created', { id: 'r1' }, [0]);
+
+    // Fail closed: no outbound request, so no forgeable empty-key signature.
+    expect(postSpy).not.toHaveBeenCalled();
+
+    const deliveries = await WebhookService.listDeliveries(user.id, webhook.id);
+    expect(deliveries).toHaveLength(1);
+    expect(deliveries![0].status).toBe('failed');
+    expect(deliveries![0].attempts).toBe(0);
+    expect(deliveries![0].statusCode).toBeNull();
+    expect(deliveries![0].error).toMatch(/secret unavailable/i);
   });
 });
