@@ -55,6 +55,7 @@ authenticated user probing the server's network.
 | Session cookie not set (login returned Bearer only) | Fixed in #42: sign-in calls pass `returnHeaders: true` and forward `Set-Cookie`; logout forwards the expiring cookie                 | `api/controllers/auth.controller.ts` (Verified: `session-cookie-auth.routes.test.ts`) |
 | Role escalation                                     | Roles come from the app DB row, never the token; `requireAdmin`/`requireRole` check `req.userRole`                                   | `api/middleware/auth.ts`, `api/middleware/role.ts` (Reviewed)                         |
 | Admin endpoints exposed to non-admins               | Admin routes sit behind `authMiddleware + requireAdmin`                                                                              | `api/routes/user.routes.ts` and other admin routes (Reviewed)                         |
+| Session token in `localStorage` (XSS exfiltration)  | **Accepted, deliberate** (re-reviewed #130). The SPA sends the Better Auth session token as `Authorization: Bearer` from `localStorage`. No `innerHTML`/`dangerouslySetInnerHTML` sinks exist in the frontend and uploads are served as inert MIME types (§2), which bounds the XSS surface. httpOnly cookies would need CSRF tokens + same-site configuration (arbitrary LAN origins), so this remains a documented tradeoff. | `packages/frontend/src/services/api.ts`, `store/auth.store.ts` (Reviewed)             |
 
 ## 5. Secrets & config
 
@@ -76,7 +77,14 @@ authenticated user probing the server's network.
 | Swagger docs public                                                 | Gated since #130: `/api/docs` mounts only when `config.swagger.enabled` — on in dev/test, **off by default in production**; override with `SWAGGER_ENABLED=true|false`.                                                | `app.ts`, `config/index.ts` (Verified: `swagger-gate.routes.test.ts`) |
 | Body-size DoS                                                       | `express.json()` / `urlencoded()` defaults (100 KB) apply to JSON bodies; multipart uploads are capped by multer (see §2)                                                                                     | `app.ts` (Reviewed)          |
 
-## 7. How to re-verify
+## 7. Error handling & first-boot races (#130)
+
+| Threat                                                              | Control                                                                                                                                                                                                                                       | Where                                                                                       |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Internal error text leaked to clients on 500s                       | Controllers never echo raw `error.message`; they log server-side via the structured logger and return a generic "Internal server error", matching the global error handler. Controlled branches (structured AI availability errors, validation 400s, "Taxonomy not found" 404, AI connection-test UX) keep their intentional messages. | `api/controllers/*.ts` (Verified: `error-echo.routes.test.ts`)                               |
+| First-boot TOCTOU: concurrent setup requests create duplicate admins | `POST /api/setup/complete` is serialized with a promise-chain lock; the second request waits, re-checks the admin count, and gets 403. A DB transaction can't span the Better Auth insert (separate SQLite handle), and Nommable is single-container, so the process-level lock is the right tool. | `api/controllers/setup.controller.ts` (Verified: `setup-toctou.routes.test.ts`)             |
+
+## 8. How to re-verify
 
 ```bash
 # Backend typecheck, lint, full backend suite, production build
