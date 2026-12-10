@@ -1,2 +1,18 @@
-# Python dependencies for recipe scraping
+# Python dependencies for the recipe scraper.
+#
+# NOT stale — this file is live and must not be deleted:
+#   - The Dockerfile (final stage) copies it next to
+#     src/services/scraper/recipe_scraper.py and runs
+#     `pip3 install -r requirements.txt` (optional scraper import).
+#   - The TypeScript scraper service (scraper.service.ts) tries the Python
+#     recipe-scrapers path FIRST (600+ site support) and only falls back to
+#     its own HTTP scraping when the Python side is unavailable.
+#
+# See packages/backend/RECIPE_SCRAPER_SETUP.md for the full setup.
 recipe-scrapers>=15.0.0
+
+# Transitive dependency of recipe-scrapers, pinned explicitly because
+# certifi < 2026.10.19 bundles emSign root CAs whose intermediate keys were
+# compromised (PYSEC-2026-4320 / CVE-2026-144304 / GHSA-6q48-6c7w-9gw2).
+# 2026.10.19 restores only the unaffected roots.
+certifi>=2026.10.19

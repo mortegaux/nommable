@@ -22,6 +22,11 @@ pip install -r requirements.txt
 pip3 install -r requirements.txt
 ```
 
+> **Security note:** `requirements.txt` pins `certifi>=2026.10.19` on top of
+> `recipe-scrapers` — certifi below that version bundles emSign root CAs whose
+> intermediate keys were compromised (PYSEC-2026-4320 / CVE-2026-144304).
+> The Dockerfile installs the same file at image build time.
+
 ### 2. Verify Installation
 
 Test the Python scraper directly:
