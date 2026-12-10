@@ -25,7 +25,13 @@ export function createApp(): express.Express {
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' }, // Allow images to be loaded
-      contentSecurityPolicy: false, // Allow inline theme script and external recipe images
+      // CSP/HSTS decisions are documented in docs/security-threat-checklist.md
+      // §6 (re-reviewed for issue #130): CSP stays off to allow the inline
+      // theme script and external recipe images — uploaded content is served
+      // as inert MIME types (§2), which is what keeps this safe. HSTS stays
+      // off because plain-HTTP LAN self-hosting is supported; operators with
+      // TLS terminate it at their reverse proxy, which can set HSTS there.
+      contentSecurityPolicy: false,
       strictTransportSecurity: false, // Support plain HTTP self-hosted LAN access
       crossOriginOpenerPolicy: false,
       originAgentCluster: false,
