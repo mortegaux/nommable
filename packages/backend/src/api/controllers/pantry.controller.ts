@@ -5,6 +5,7 @@ import { AIService, sendAIUnavailable, providerError } from '../../services/ai/a
 import { processImage } from '../../utils/image-processor';
 import type { ImageInput } from '../../services/ai/types';
 import { WebhookService } from '../../services/webhook/webhook.service';
+import { logger } from '../../utils/logger';
 
 const pantryService = new PantryService();
 
@@ -28,7 +29,9 @@ export const pantryController = {
       }
       res.json(item);
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      // Issue #130: never echo raw error internals to clients; log server-side.
+      logger.error({ err: error }, 'Pantry operation failed');
+      res.status(500).json({ error: 'Internal server error' });
     }
   },
 
@@ -65,7 +68,9 @@ export const pantryController = {
       const items = await pantryService.getExpiringItems(req.userId!, daysAhead);
       res.json(items);
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      // Issue #130: never echo raw error internals to clients; log server-side.
+      logger.error({ err: error }, 'Pantry operation failed');
+      res.status(500).json({ error: 'Internal server error' });
     }
   },
 
@@ -74,7 +79,9 @@ export const pantryController = {
       const items = await pantryService.getLowStockItems(req.userId!);
       res.json(items);
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      // Issue #130: never echo raw error internals to clients; log server-side.
+      logger.error({ err: error }, 'Pantry operation failed');
+      res.status(500).json({ error: 'Internal server error' });
     }
   },
 
@@ -108,7 +115,9 @@ export const pantryController = {
       const locations = await pantryService.getLocations(req.userId!);
       res.json(locations);
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      // Issue #130: never echo raw error internals to clients; log server-side.
+      logger.error({ err: error }, 'Pantry operation failed');
+      res.status(500).json({ error: 'Internal server error' });
     }
   },
 
@@ -215,7 +224,9 @@ export const pantryController = {
           error: 'Pantry photo scanning requires OpenAI (GPT-4 Vision), Anthropic (Claude 3+), or Google (Gemini). Ollama does not support vision capabilities.',
         });
       }
-      res.status(500).json({ error: error.message });
+      // Issue #130: never echo raw error internals to clients; log server-side.
+      logger.error({ err: error }, 'Pantry photo scan failed');
+      res.status(500).json({ error: 'Internal server error' });
     }
   },
 };

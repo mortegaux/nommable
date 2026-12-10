@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { TaxonomyService } from '../../services/taxonomy/taxonomy.service';
 import { AuthRequest } from '../middleware/auth';
+import { logger } from '../../utils/logger';
 import type { TaxonomyType } from '@nommable/shared';
 
 const taxonomyService = new TaxonomyService();
@@ -12,7 +13,9 @@ export const taxonomyController = {
       const items = await taxonomyService.getAll(req.userId!, type);
       res.json(items);
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      // Issue #130: never echo raw error internals to clients; log server-side.
+      logger.error({ err: error }, 'Taxonomy operation failed');
+      res.status(500).json({ error: 'Internal server error' });
     }
   },
 
@@ -48,7 +51,9 @@ export const taxonomyController = {
       if (error.message === 'Taxonomy not found') {
         return res.status(404).json({ error: error.message });
       }
-      res.status(500).json({ error: error.message });
+      // Issue #130: never echo raw error internals to clients; log server-side.
+      logger.error({ err: error }, 'Taxonomy delete failed');
+      res.status(500).json({ error: 'Internal server error' });
     }
   },
 
