@@ -104,6 +104,7 @@ Optional but recommended:
 | `CORS_ORIGIN` | `http://localhost:8992` | Allowed origin for the frontend — set to your public URL in production |
 | `DB_PATH` | `/data/nommable.db` in Docker, `./nommable.db` locally | SQLite database file path |
 | `SMTP_*` | _(unset)_ | Email for invitations (also configurable in Admin Settings) |
+| `FEEDBACK_FORWARD_URL` | _(unset)_ | Optional receiver for anonymized feedback forwarding. Only used when an admin enables "Share anonymous feedback with Nommable developers" (default OFF). Payload: feedback text/category, app version, route, viewport, user-agent — no PII or instance identifiers. |
 
 See `.env.example` (Docker/Compose) and `packages/backend/.env.example`
 (local development) for the full lists.
