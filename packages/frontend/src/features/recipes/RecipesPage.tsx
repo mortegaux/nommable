@@ -326,7 +326,6 @@ export default function RecipesPage() {
   // mount too, where clearing an empty selection is a no-op.)
   useEffect(() => {
     exitSelectionMode();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     searchQuery,
     selectedCategories,

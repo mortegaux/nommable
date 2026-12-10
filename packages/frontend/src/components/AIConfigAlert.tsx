@@ -50,6 +50,7 @@ export function AIConfigAlert({ onClose, message }: AIConfigAlertProps) {
               users bring their own API key from OpenAI, Anthropic, Google AI,
               or OpenRouter, or run Ollama locally. When paid plans land, render <PricingTiers />
               here and gate the "Set up AI" button behind plan selection. */}
+          {/* eslint-disable-next-line no-constant-binary-expression -- intentional placeholder marker; renders nothing */}
           {false && <div data-testid="pricing-tiers" />}
 
           <p className="text-xs text-muted-foreground">

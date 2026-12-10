@@ -13,7 +13,7 @@
     "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
     "build": "npm run build -w packages/shared && npm run build -w packages/backend && npm run build -w packages/frontend",
     "build:shared": "npm run build -w packages/shared",
-    "lint": "eslint packages/*/src --ext .ts,.tsx",
+    "lint": "eslint packages/backend/src packages/frontend/src",
     "format": "prettier --write \"packages/*/src/**/*.{ts,tsx,json}\"",
     "docker:up": "docker-compose up -d",
     "docker:down": "docker-compose down",
@@ -21,12 +21,12 @@
     "test": "npm run test --workspaces --if-present"
   },
   "devDependencies": {
-    "@typescript-eslint/eslint-plugin": "^6.21.0",
-    "@typescript-eslint/parser": "^6.21.0",
+    "@eslint/js": "^9.39.5",
     "concurrently": "^8.2.2",
-    "eslint": "^8.56.0",
+    "eslint": "^9.39.5",
     "prettier": "^3.2.4",
-    "typescript": "^5.3.3"
+    "typescript": "^5.3.3",
+    "typescript-eslint": "^8.75.0"
   },
   "engines": {
     "node": ">=22.0.0",
