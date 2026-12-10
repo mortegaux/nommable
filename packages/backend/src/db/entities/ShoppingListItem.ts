@@ -49,6 +49,14 @@ export class ShoppingListItem {
   @Column('simple-json', { nullable: true })
   sources?: ShoppingItemSource[];
 
+  /**
+   * Pantry coverage flag (issue #22): set during meal-plan generation when
+   * pantry stock already covers the item's quantity. Persisted so the badge
+   * survives reloads.
+   */
+  @Column('boolean', { name: 'in_pantry', default: false })
+  inPantry!: boolean;
+
   @ManyToOne(() => ShoppingList, (list) => list.items, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'shopping_list_id' })
   shoppingList!: ShoppingList;

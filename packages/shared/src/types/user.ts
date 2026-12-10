@@ -124,6 +124,13 @@ export interface UserPreferences {
   spiceTolerance?: 'none' | 'mild' | 'medium' | 'hot' | 'very-hot';
   budgetLevel?: 'budget' | 'moderate' | 'splurge';
   dashboardLayout?: string[];
+  /**
+   * Per-user shopping-list category order (issue #22): category names in the
+   * order the household walks the store. Categories missing from this list
+   * sort after it (in default aisle order); unknown/custom categories sort
+   * last, preserving pre-#22 behavior.
+   */
+  shoppingCategoryOrder?: string[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -140,4 +147,5 @@ export interface UpdateUserPreferencesDto {
   spiceTolerance?: 'none' | 'mild' | 'medium' | 'hot' | 'very-hot';
   budgetLevel?: 'budget' | 'moderate' | 'splurge';
   dashboardLayout?: string[];
+  shoppingCategoryOrder?: string[];
 }

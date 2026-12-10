@@ -141,6 +141,23 @@ export class IngredientNormalizationService {
     return { quantity, unit: normalizedUnit };
   }
 
+  /**
+   * Inverse of {@link toBaseQuantity}: convert a quantity expressed in a base
+   * unit (gram / milliliter / piece / or a unit's own normalized form) back
+   * into the target unit. Used by shopping-list generation to express the
+   * remaining amount after pantry subtraction in the ingredient's own unit
+   * (issue #22). When the target unit has no conversion entry it is its own
+   * base, so the quantity passes through unchanged.
+   */
+  fromBaseQuantity(baseQuantity: number, baseUnit: string, targetUnit: string): number {
+    const normalizedTarget = this.normalizeUnit(targetUnit);
+    const conv = this.CONVERSION_RATIOS[normalizedTarget];
+    if (conv && conv.base === baseUnit) {
+      return baseQuantity / conv.ratio;
+    }
+    return baseQuantity;
+  }
+
   calculateMergedQuantity(
     existingQty: number,
     existingUnit: string,

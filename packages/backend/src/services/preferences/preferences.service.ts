@@ -14,6 +14,7 @@ export interface UpdatePreferencesDto {
   spiceTolerance?: 'none' | 'mild' | 'medium' | 'hot' | 'very-hot';
   budgetLevel?: 'budget' | 'moderate' | 'splurge';
   dashboardLayout?: string[];
+  shoppingCategoryOrder?: string[];
 }
 
 export class PreferencesService {

@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import Fuse from 'fuse.js';
-import { shoppingListApi } from '@/services/api';
-import { ChevronDown, PartyPopper, Pencil, Trash2, X } from 'lucide-react';
+import { shoppingListApi, preferencesApi } from '@/services/api';
+import { ArrowUpDown, ChevronDown, PartyPopper, Pencil, Trash2, X } from 'lucide-react';
 import { Pagination } from '@/components/Pagination';
 import type { ShoppingList, ShoppingListItem, ShoppingListSearchQuery } from '@nommable/shared';
 import { useConfirmStore } from '@/store/confirm.store';
@@ -21,10 +21,20 @@ const AISLE_CATEGORIES = [
   { name: 'Other', dot: 'bg-gray-500' },
 ];
 
-// Fixed aisle order so categories always scan in store-flow order.
-const CATEGORY_ORDER = new Map(AISLE_CATEGORIES.map((c, i) => [c.name, i]));
-const compareCategories = (a: string, b: string) =>
-  (CATEGORY_ORDER.get(a) ?? 999) - (CATEGORY_ORDER.get(b) ?? 999);
+// Default aisle order (store flow). Users can override the order via
+// UserPreferences.shoppingCategoryOrder (issue #22); unknown/custom
+// categories always sort last.
+const DEFAULT_CATEGORY_ORDER = AISLE_CATEGORIES.map((c) => c.name);
+
+const buildCategoryRank = (order: string[] | null | undefined): Map<string, number> => {
+  const rank = new Map<string, number>();
+  const saved = Array.isArray(order) ? order.filter((n) => typeof n === 'string') : [];
+  // Saved order first, then any default categories missing from it.
+  for (const name of [...saved, ...DEFAULT_CATEGORY_ORDER.filter((n) => !saved.includes(n))]) {
+    if (!rank.has(name)) rank.set(name, rank.size);
+  }
+  return rank;
+};
 
 const categoryDot = (category: string) =>
   AISLE_CATEGORIES.find((c) => c.name === category)?.dot ?? 'bg-gray-400';
@@ -223,6 +233,15 @@ function ItemRow({
             : item.sources[0].name || '1 recipe'}
         </span>
       )}
+      {item.inPantry && (
+        <span
+          className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground"
+          title="Already in your pantry"
+          data-testid={`item-inpantry-${item.id}`}
+        >
+          in pantry
+        </span>
+      )}
       <button
         onClick={onDelete}
         className="shrink-0 p-1 text-muted-foreground opacity-60 transition-opacity hover:text-destructive sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100"
@@ -264,6 +283,64 @@ export default function ShoppingListsPageEnhanced() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
+  // Issue #22: user-customizable aisle order (per-user preference).
+  const [categoryOrderPref, setCategoryOrderPref] = useState<string[] | null>(null);
+  const [showCategoryOrderModal, setShowCategoryOrderModal] = useState(false);
+  const [draftCategoryOrder, setDraftCategoryOrder] = useState<string[]>([]);
+  const [savingCategoryOrder, setSavingCategoryOrder] = useState(false);
+
+  const categoryRank = useMemo(() => buildCategoryRank(categoryOrderPref), [categoryOrderPref]);
+  const effectiveCategoryOrder = useMemo(
+    () => [...categoryRank.entries()].sort((a, b) => a[1] - b[1]).map(([name]) => name),
+    [categoryRank]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    preferencesApi
+      .getPreferences()
+      .then((res) => {
+        if (!cancelled && Array.isArray(res.data?.shoppingCategoryOrder)) {
+          setCategoryOrderPref(res.data.shoppingCategoryOrder);
+        }
+      })
+      .catch(() => {
+        // Preferences are optional — fall back to the default aisle order.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const openCategoryOrderModal = () => {
+    setDraftCategoryOrder(effectiveCategoryOrder);
+    setShowCategoryOrderModal(true);
+  };
+
+  const moveDraftCategory = (index: number, delta: number) => {
+    setDraftCategoryOrder((prev) => {
+      const target = index + delta;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  };
+
+  const saveCategoryOrder = async () => {
+    setSavingCategoryOrder(true);
+    try {
+      await preferencesApi.updatePreferences({ shoppingCategoryOrder: draftCategoryOrder });
+      setCategoryOrderPref(draftCategoryOrder);
+      setShowCategoryOrderModal(false);
+      toast.success('Category order saved.');
+    } catch (error) {
+      console.error('Failed to save category order:', error);
+      toast.error('Failed to save category order.');
+    } finally {
+      setSavingCategoryOrder(false);
+    }
+  };
 
   const loadShoppingLists = useCallback(async (pageNum: number, append = false) => {
     try {
@@ -565,8 +642,10 @@ export default function ShoppingListsPageEnhanced() {
       if (!groups.has(category)) groups.set(category, []);
       groups.get(category)!.push(item);
     }
-    return [...groups.entries()].sort(([a], [b]) => compareCategories(a, b));
-  }, [activeItems]);
+    return [...groups.entries()].sort(
+      ([a], [b]) => (categoryRank.get(a) ?? 999) - (categoryRank.get(b) ?? 999)
+    );
+  }, [activeItems, categoryRank]);
 
   // Recent-item chips: unique names previously used in this list (most recent
   // first), excluding anything already on the active list. One tap re-adds.
@@ -822,6 +901,15 @@ export default function ShoppingListsPageEnhanced() {
                         {selectedList.items.filter(i => i.checked).length} / {selectedList.items.length}
                       </span>
                       <button
+                        onClick={openCategoryOrderModal}
+                        className="p-2 text-muted-foreground hover:text-foreground transition-colors"
+                        title="Category order"
+                        aria-label="Category order"
+                        data-testid="category-order-button"
+                      >
+                        <ArrowUpDown className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
+                      </button>
+                      <button
                         onClick={() => {
                           setEditingListName(true);
                           setEditedListName(selectedList.name);
@@ -904,9 +992,9 @@ export default function ShoppingListsPageEnhanced() {
                   title={categoryTouched ? 'Category (chosen by you)' : 'Category (auto-guessed — change it if wrong)'}
                   className="max-w-[9rem] rounded-md border border-input bg-background px-2 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                 >
-                  {AISLE_CATEGORIES.map(cat => (
-                    <option key={cat.name} value={cat.name}>
-                      {cat.name}
+                  {effectiveCategoryOrder.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
                     </option>
                   ))}
                 </select>
@@ -1065,6 +1153,90 @@ export default function ShoppingListsPageEnhanced() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {showCategoryOrderModal && (
+        <div
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+          onClick={() => setShowCategoryOrderModal(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Category order"
+        >
+          <div
+            className="bg-card rounded-xl max-w-md w-full p-6 shadow-lg"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-2xl font-medium leading-tight text-balance text-foreground mb-1">
+              Category order
+            </h2>
+            <p className="text-sm text-muted-foreground mb-4">
+              Categories appear on your lists in this order.
+            </p>
+            <ul className="space-y-1 mb-5" data-testid="category-order-list">
+              {draftCategoryOrder.map((name, index) => (
+                <li
+                  key={name}
+                  className="flex items-center gap-2 rounded-md border border-border bg-background px-2 py-1.5"
+                >
+                  <span
+                    className={`h-2 w-2 shrink-0 rounded-full ${categoryDot(name)}`}
+                    aria-hidden="true"
+                  />
+                  <span className="flex-1 text-sm text-foreground">{name}</span>
+                  <button
+                    type="button"
+                    onClick={() => moveDraftCategory(index, -1)}
+                    disabled={index === 0}
+                    className="p-1 text-muted-foreground hover:text-foreground disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                    aria-label={`Move ${name} up`}
+                    data-testid={`move-up-${name}`}
+                  >
+                    <ChevronDown className="h-4 w-4 rotate-180" strokeWidth={1.5} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => moveDraftCategory(index, 1)}
+                    disabled={index === draftCategoryOrder.length - 1}
+                    className="p-1 text-muted-foreground hover:text-foreground disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                    aria-label={`Move ${name} down`}
+                    data-testid={`move-down-${name}`}
+                  >
+                    <ChevronDown className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setDraftCategoryOrder(DEFAULT_CATEGORY_ORDER)}
+                className="px-3 py-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
+                data-testid="reset-category-order"
+              >
+                Reset to default
+              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCategoryOrderModal(false)}
+                  className="px-4 py-2 rounded-md border border-border bg-background text-foreground hover:bg-accent transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={saveCategoryOrder}
+                  disabled={savingCategoryOrder}
+                  className="px-4 py-2 rounded-md bg-primary text-primary-foreground font-medium hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  data-testid="save-category-order"
+                >
+                  {savingCategoryOrder ? 'Saving…' : 'Save'}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

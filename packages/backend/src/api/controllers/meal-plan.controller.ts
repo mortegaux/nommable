@@ -1,6 +1,7 @@
 import { Response, NextFunction } from 'express';
 import { AuthRequest } from '../middleware';
-import { MealPlanService, MealPlanGenerationService, ShoppingListIntegrationService } from '../../services/meal-plan';
+import { MealPlanService, MealPlanGenerationService } from '../../services/meal-plan';
+import { ShoppingListService } from '../../services/shopping-list';
 import { RecipeService } from '../../services/recipe';
 import { AIService, sendAIUnavailable, providerError } from '../../services/ai';
 import { logger } from '../../utils/logger';
@@ -11,6 +12,7 @@ import type { MealPlanGenerateRequest, ReplaceMealRequest, MealPlanCommitRequest
 export class MealPlanController {
   private mealPlanService = new MealPlanService();
   private recipeService = new RecipeService();
+  private shoppingListService = new ShoppingListService();
 
   async create(req: AuthRequest, res: Response, next: NextFunction) {
     try {
@@ -385,16 +387,14 @@ export class MealPlanController {
 
   async getMissingIngredients(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const mealPlan = await this.mealPlanService.findById(req.params.id, req.userId!);
+      await this.mealPlanService.findById(req.params.id, req.userId!);
 
-      // Extract recipe IDs from meal plan
-      const recipeIds = [...new Set(mealPlan.meals?.map((m) => m.recipeId) || [])];
-
-      const missingIngredients = await ShoppingListIntegrationService.calculateMissingIngredients(
-        recipeIds
+      const result = await this.shoppingListService.getMissingIngredients(
+        req.userId!,
+        req.params.id
       );
 
-      res.json({ missingIngredients, count: missingIngredients.length });
+      res.json(result);
     } catch (error) {
       logger.error({ err: error }, 'Error calculating missing ingredients');
       next(error);
@@ -403,17 +403,14 @@ export class MealPlanController {
 
   async addToShoppingList(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const mealPlan = await this.mealPlanService.findById(req.params.id, req.userId!);
+      await this.mealPlanService.findById(req.params.id, req.userId!);
 
-      // Extract recipe IDs from meal plan
-      const recipeIds = [...new Set(mealPlan.meals?.map((m) => m.recipeId) || [])];
+      const { shoppingListId, pantryMode } = req.body ?? {};
 
-      const { shoppingListId } = req.body;
-
-      const result = await ShoppingListIntegrationService.addMissingIngredientsToShoppingList(
+      const result = await this.shoppingListService.addMissingIngredientsToList(
         req.userId!,
-        recipeIds,
-        shoppingListId
+        req.params.id,
+        { shoppingListId, pantryMode }
       );
 
       res.json({
