@@ -7,7 +7,13 @@
     "packages/*"
   ],
   "overrides": {
-    "css-what": "8.1.0"
+    "css-what": "8.1.0",
+    "swagger-jsdoc": {
+      "glob": "14.0.6"
+    },
+    "typeorm": {
+      "glob": "14.0.6"
+    }
   },
   "scripts": {
     "setup": "node scripts/setup.js || bash scripts/setup.sh",
