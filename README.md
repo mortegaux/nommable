@@ -89,7 +89,7 @@ Step-by-step instructions for using Nommable live in the [wiki](https://github.c
 
 ### Prerequisites
 
-- Node.js 20+ and npm 9+
+- Node.js 22+ and npm 10+
 
 ### Development Setup
 

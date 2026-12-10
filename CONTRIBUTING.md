@@ -9,7 +9,7 @@ tests pass, and the database migrations produce the full schema:
 npm ci && npm run build && npm test && node scripts/ci/verify-migrations.mjs
 ```
 
-Prerequisites: Node.js 20+ and npm 9+.
+Prerequisites: Node.js 22+ and npm 10+.
 
 To also prove the built container serves the app (needs Docker):
 
