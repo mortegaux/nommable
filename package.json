@@ -6,6 +6,9 @@
   "workspaces": [
     "packages/*"
   ],
+  "overrides": {
+    "css-what": "8.1.0"
+  },
   "scripts": {
     "setup": "node scripts/setup.js || bash scripts/setup.sh",
     "dev:backend": "npm run dev -w packages/backend",
