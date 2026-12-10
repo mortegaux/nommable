@@ -56,6 +56,27 @@ export function toAuthValidationError(error: unknown): AppError | null {
   return null;
 }
 
+/**
+ * First-boot race guard (issue #130).
+ *
+ * Two concurrent setup requests could both pass the admin-count check and
+ * create duplicate admins. A DB transaction can't span the Better Auth user
+ * insert (it writes through a separate better-sqlite3 handle), and Nommable
+ * runs as a single container, so a promise-chain lock is the right tool:
+ * the second request waits, then sees adminCount > 0 and gets a 403.
+ */
+let setupLockTail: Promise<void> = Promise.resolve();
+
+function acquireSetupLock(): Promise<() => void> {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const prev = setupLockTail;
+  setupLockTail = gate;
+  return prev.then(() => release);
+}
+
 export class SetupController {
   /**
    * GET /api/setup/status
@@ -83,8 +104,12 @@ export class SetupController {
   /**
    * POST /api/setup/complete
    * Public only while no admin user exists. Once an admin exists, returns 403 Forbidden.
+   *
+   * Serialized by acquireSetupLock so concurrent first-boot requests cannot
+   * both pass the admin-count check (issue #130 TOCTOU).
    */
   static async completeSetup(req: Request, res: Response, next: NextFunction) {
+    const release = await acquireSetupLock();
     try {
       const userRepo = AppDataSource.getRepository(User);
       const adminCount = await userRepo.count({
@@ -296,6 +321,8 @@ export class SetupController {
       });
     } catch (error) {
       next(error);
+    } finally {
+      release();
     }
   }
 }
