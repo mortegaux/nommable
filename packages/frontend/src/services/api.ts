@@ -56,6 +56,14 @@ const api = axios.create({
 });
 
 // Add auth token to requests
+//
+// Issue #130 (documented tradeoff): the Better Auth session token lives in
+// localStorage, so an XSS could exfiltrate it. The frontend has no
+// innerHTML/dangerouslySetInnerHTML sinks and uploads are served as inert
+// MIME types, which bounds that surface; migrating to httpOnly cookies
+// would require CSRF tokens and same-site cookie configuration (the app is
+// reached over arbitrary LAN origins), so this stays as-is for now.
+// See docs/security-threat-checklist.md §4.
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('token');
   if (token) {

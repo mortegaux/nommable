@@ -25,7 +25,13 @@ export function createApp(): express.Express {
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' }, // Allow images to be loaded
-      contentSecurityPolicy: false, // Allow inline theme script and external recipe images
+      // CSP/HSTS decisions are documented in docs/security-threat-checklist.md
+      // §6 (re-reviewed for issue #130): CSP stays off to allow the inline
+      // theme script and external recipe images — uploaded content is served
+      // as inert MIME types (§2), which is what keeps this safe. HSTS stays
+      // off because plain-HTTP LAN self-hosting is supported; operators with
+      // TLS terminate it at their reverse proxy, which can set HSTS there.
+      contentSecurityPolicy: false,
       strictTransportSecurity: false, // Support plain HTTP self-hosted LAN access
       crossOriginOpenerPolicy: false,
       originAgentCluster: false,
@@ -79,15 +85,19 @@ export function createApp(): express.Express {
     res.json({ status: 'ok' });
   });
 
-  // Swagger API documentation
-  app.use(
-    '/api/docs',
-    swaggerUi.serve,
-    swaggerUi.setup(swaggerSpec, {
-      customSiteTitle: 'Nommable API Documentation',
-      customCss: '.swagger-ui .topbar { display: none }',
-    })
-  );
+  // Swagger API documentation — gated by config (issue #130): off by
+  // default in production so the API surface is not exposed to anyone
+  // reachable. Override with SWAGGER_ENABLED=true|false.
+  if (config.swagger.enabled) {
+    app.use(
+      '/api/docs',
+      swaggerUi.serve,
+      swaggerUi.setup(swaggerSpec, {
+        customSiteTitle: 'Nommable API Documentation',
+        customCss: '.swagger-ui .topbar { display: none }',
+      })
+    );
+  }
 
   // API routes
   app.use('/api', routes);

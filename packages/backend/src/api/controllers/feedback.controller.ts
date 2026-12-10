@@ -5,6 +5,7 @@ import { FeedbackReport } from '../../db/entities/FeedbackReport';
 import { AuthRequest } from '../middleware';
 import { FeedbackStatus, FeedbackType } from '@nommable/shared';
 import { SystemSettingsService } from '../../services/settings/system-settings.service';
+import { logger } from '../../utils/logger';
 
 const VALID_TYPES: FeedbackType[] = ['bug', 'feature'];
 const VALID_STATUSES: FeedbackStatus[] = ['open', 'in-progress', 'resolved'];
@@ -100,7 +101,11 @@ export const feedbackController = {
 
       res.status(201).json(saved);
     } catch (error: any) {
-      res.status(400).json({ error: error.message });
+      // Issue #130: input validation is handled by the early returns above;
+      // anything reaching here is unexpected — log it and return a generic
+      // error instead of echoing internals with a misleading 400.
+      logger.error({ err: error }, 'Failed to save feedback');
+      res.status(500).json({ error: 'Internal server error' });
     }
   },
 
@@ -125,7 +130,9 @@ export const feedbackController = {
       });
       res.json(reports);
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      // Issue #130: never echo raw error internals to clients; log server-side.
+      logger.error({ err: error }, 'Failed to list feedback');
+      res.status(500).json({ error: 'Internal server error' });
     }
   },
 

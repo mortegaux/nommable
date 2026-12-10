@@ -32,6 +32,9 @@ const TRANSIENT_RETRY_DELAY_MS = 2000;
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// Issue #130 (documented tradeoff): the session token is kept in
+// localStorage — see the note in services/api.ts and
+// docs/security-threat-checklist.md §4 for the XSS-exfiltration analysis.
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   token: localStorage.getItem('token'),

@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
 import { HomeAssistantService } from '../../services/home-assistant/home-assistant.service';
+import { logger } from '../../utils/logger';
 
 const homeAssistantService = new HomeAssistantService();
 
@@ -13,7 +14,9 @@ export const homeAssistantController = {
     try {
       res.json(await homeAssistantService.getTonightsDinner(req.userId!));
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      // Issue #130: never echo raw error internals to clients; log server-side.
+      logger.error({ err: error }, 'Home Assistant endpoint failed');
+      res.status(500).json({ error: 'Internal server error' });
     }
   },
 
@@ -21,7 +24,9 @@ export const homeAssistantController = {
     try {
       res.json(await homeAssistantService.getLowStock(req.userId!));
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      // Issue #130: never echo raw error internals to clients; log server-side.
+      logger.error({ err: error }, 'Home Assistant endpoint failed');
+      res.status(500).json({ error: 'Internal server error' });
     }
   },
 
@@ -32,7 +37,9 @@ export const homeAssistantController = {
       const windowDays = Number.isNaN(parsed) ? 7 : Math.min(30, Math.max(1, parsed));
       res.json(await homeAssistantService.getExpiring(req.userId!, windowDays));
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      // Issue #130: never echo raw error internals to clients; log server-side.
+      logger.error({ err: error }, 'Home Assistant endpoint failed');
+      res.status(500).json({ error: 'Internal server error' });
     }
   },
 
@@ -40,7 +47,9 @@ export const homeAssistantController = {
     try {
       res.json(await homeAssistantService.getShoppingLists(req.userId!));
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      // Issue #130: never echo raw error internals to clients; log server-side.
+      logger.error({ err: error }, 'Home Assistant endpoint failed');
+      res.status(500).json({ error: 'Internal server error' });
     }
   },
 };
