@@ -19,6 +19,7 @@ A self-hosted recipe management system with optional AI features powered by mult
 ## Features
 
 - **Recipe Management & Collections**: Create, import, and organize recipes into custom collections or Favorites using searchable multi-select dialogs (`Add Recipes` from collection pages or bulk `Add to Collection` from the Recipes page)
+- **Public Recipe Share Links**: Share any recipe as a public read-only link that works without an account — optionally limit total views or set an expiration date, track view counts per link, and revoke links instantly from the recipe's Share dialog
 - **URL & Text Import**: Automatically extract recipes from cooking websites (with Cloudflare/WordPress REST API fallbacks) or by copy-pasting raw, unformatted recipe text from any source
 - **AI-Powered Features** (Optional):
   - Generate recipes from ingredients or descriptions

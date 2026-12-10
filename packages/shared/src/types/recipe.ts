@@ -124,3 +124,71 @@ export interface RecipeSearchQuery extends PaginatedRequest {
   // Source (derived from isAiGenerated + sourceUrl)
   source?: ('manual' | 'imported' | 'ai-generated')[];
 }
+
+// ---------------------------------------------------------------------------
+// Public recipe share links - issue #29
+//
+// A share link is a public, read-only URL for one recipe with an optional
+// view limit and expiration. The guest view exposes whitelisted recipe
+// content only: never account data, private notes, source URLs, or
+// AI/import metadata.
+// ---------------------------------------------------------------------------
+
+export interface RecipeShareLink {
+  id: string;
+  token: string;
+  recipeId: string;
+  recipeTitle?: string;
+  /** Optional view limit; null/omitted means unlimited */
+  maxAccesses?: number | null;
+  /** Successful guest views so far */
+  accessCount: number;
+  /** Optional expiration; null/omitted means never expires */
+  expiresAt?: string | null;
+  /** Soft-revoke timestamp; revoked links stop working immediately */
+  revokedAt?: string | null;
+  createdAt: string;
+}
+
+export interface CreateRecipeShareDto {
+  /** Optional positive-integer view limit; unlimited when omitted */
+  maxAccesses?: number;
+  /** Optional ISO 8601 expiration; never expires when omitted */
+  expiresAt?: string;
+}
+
+export interface CreateRecipeShareResponse {
+  id: string;
+  token: string;
+  /** SPA path of the public guest view; the client builds the absolute URL */
+  shareUrl: string;
+  maxAccesses: number | null;
+  expiresAt: string | null;
+  accessCount: number;
+  createdAt: string;
+}
+
+/** Ingredient subset for the public guest view (no internal ids, no import source text) */
+export interface PublicIngredient {
+  quantity?: number;
+  unit?: string;
+  name: string;
+  notes?: string;
+  section?: string;
+  order: number;
+}
+
+/** Read-only recipe payload served to unauthenticated share-link visitors - issue #29 */
+export interface PublicRecipeView {
+  title: string;
+  description?: string;
+  servings?: number;
+  prepTime?: number;
+  cookTime?: number;
+  totalTime?: number;
+  difficulty?: string;
+  imageUrl?: string;
+  instructions: string[];
+  ingredients: PublicIngredient[];
+  nutrition?: NutritionInfo;
+}

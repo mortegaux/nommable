@@ -20,6 +20,7 @@ export { RecipeRating } from './RecipeRating';
 export { RecipeCollection } from './RecipeCollection';
 export { RecipeCollectionItem } from './RecipeCollectionItem';
 export { RecipeView } from './RecipeView';
+export { RecipeShare } from './RecipeShare';
 export { FeedbackReport } from './FeedbackReport';
 export { ApiToken } from './ApiToken';
 export { Webhook } from './Webhook';

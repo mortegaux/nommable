@@ -45,6 +45,10 @@ import type {
   FailedImport,
   DuplicateCheckResult,
   RecipeRepairDto,
+  RecipeShareLink,
+  CreateRecipeShareDto,
+  CreateRecipeShareResponse,
+  PublicRecipeView,
 } from '@nommable/shared';
 
 const DEFAULT_TIMEOUT = 30_000;
@@ -226,6 +230,17 @@ export const recipeApi = {
   deleteFailedImport: (id: string) => api.delete(`/recipes/failed-imports/${id}`),
   retryFailedImport: (id: string) =>
     api.post<Recipe>(`/recipes/failed-imports/${id}/retry`, {}, { timeout: AI_TIMEOUT }),
+};
+
+// Public recipe share links - issue #29
+export const recipeShareApi = {
+  create: (recipeId: string, data: CreateRecipeShareDto = {}) =>
+    api.post<CreateRecipeShareResponse>(`/recipes/${recipeId}/shares`, data),
+  list: (recipeId: string) =>
+    api.get<{ shares: RecipeShareLink[] }>(`/recipes/${recipeId}/shares`),
+  revoke: (shareId: string) => api.delete(`/recipes/shares/${shareId}`),
+  /** Public guest view; no auth required. 404 for invalid/expired/revoked/exhausted links. */
+  getShared: (token: string) => api.get<PublicRecipeView>(`/recipes/share/${token}`),
 };
 
 // AI API

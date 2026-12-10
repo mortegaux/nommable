@@ -7,6 +7,7 @@ import { useToastStore } from '@/store/toast.store';
 import { formatQuantity } from '@/utils/fractions';
 import { CookingMode } from './CookingMode';
 import { ServingScaler } from './ServingScaler';
+import { RecipeShareModal } from './RecipeShareModal';
 import { AIEnhanceRecipeModal } from './AIEnhanceRecipeModal';
 import { AIGenerateImageModal } from './AIGenerateImageModal';
 import { AIConfigAlert } from '@/components/AIConfigAlert';
@@ -47,6 +48,7 @@ export default function RecipeDetailPage() {
   const [checkedIngredients, setCheckedIngredients] = useState<Set<string>>(new Set());
   const [checkedSteps, setCheckedSteps] = useState<Set<number>>(new Set());
   const [cookingMode, setCookingMode] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const [showEnhanceModal, setShowEnhanceModal] = useState(false);
   const [enhancementType, setEnhancementType] = useState<'improve_instructions' | 'add_tips' | 'optimize_ingredients'>('improve_instructions');
@@ -265,10 +267,8 @@ export default function RecipeDetailPage() {
     URL.revokeObjectURL(url);
   };
 
-  const handleShareLink = () => {
-    const shareLink = `${window.location.origin}/recipes/${id}`;
-    navigator.clipboard.writeText(shareLink);
-    toast.success('Share link copied to clipboard!');
+  const openShareModal = () => {
+    setShowShareModal(true);
   };
 
   const toggleIngredient = (ingredientId: string) => {
@@ -394,6 +394,14 @@ export default function RecipeDetailPage() {
         <AIConfigAlert onClose={() => setShowAIConfigAlert(false)} message={aiAlertMessage} />
       )}
 
+      {/* Recipe share links - issue #29 */}
+      {showShareModal && recipe && (
+        <RecipeShareModal
+          recipeId={recipe.id}
+          onClose={() => setShowShareModal(false)}
+        />
+      )}
+
       {/* AI Enhancement Modal */}
       {showEnhanceModal && recipe && (
         <AIEnhanceRecipeModal
@@ -431,10 +439,10 @@ export default function RecipeDetailPage() {
             Cook
           </button>
           <button
-            onClick={handleShareLink}
+            onClick={openShareModal}
             className="px-4 py-2 rounded-lg border border-border bg-background text-foreground hover:bg-accent transition-colors flex items-center gap-2"
-            aria-label="Copy share link"
-            title="Copy share link"
+            aria-label="Share recipe"
+            title="Share recipe"
           >
             <Share2 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
             Share
