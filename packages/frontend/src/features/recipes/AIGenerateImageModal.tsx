@@ -114,7 +114,7 @@ export function AIGenerateImageModal({
   return (
     <Dialog title="Generate recipe image" onClose={onClose}>
       <div className="p-6">
-        <p className="text-xs text-muted-foreground mb-4">Powered by Google Imagen 3 or OpenAI DALL-E</p>
+        <p className="text-xs text-muted-foreground mb-4">Powered by Google Gemini image models or OpenAI GPT-Image</p>
 
         {/* Error Alert */}
         {error && (
@@ -192,16 +192,15 @@ export function AIGenerateImageModal({
             >
               <option value="">Default (configured in AI settings)</option>
               <optgroup label="OpenAI Image Models">
-                <option value="gpt-image-1.5">GPT-Image 1.5 (Recommended / Fast)</option>
-                <option value="gpt-image-2.5-sunburst">GPT-Image 2.5 Sunburst (Flagship Quality)</option>
-                <option value="gpt-image-1">GPT-Image 1 (Standard)</option>
-                <option value="dall-e-3">DALL-E 3 (Retired by OpenAI)</option>
-                <option value="dall-e-2">DALL-E 2 (Retired by OpenAI)</option>
+                <option value="gpt-image-2.6-sunburst">GPT-Image 2.6 Sunburst (Recommended)</option>
+                <option value="gpt-image-2.6-flare">GPT-Image 2.6 Flare (Fast)</option>
               </optgroup>
               <optgroup label="Google AI">
-                <option value="gemini-2.0-flash">Gemini 2.0 Flash (Multimodal Photo)</option>
-                <option value="imagen-3.0-generate-002">Imagen 3 High Quality (Requires billing)</option>
-                <option value="imagen-3.0-fast-generate-001">Imagen 3 Fast (Requires billing)</option>
+                <option value="gemini-3.1-flash-image">Gemini 3.1 Flash Image (Recommended)</option>
+                <option value="gemini-nano-banana-3">Nano Banana 3 (Flagship Quality)</option>
+                <option value="gemini-nano-banana-2.1">Nano Banana 2.1 (High Quality)</option>
+                <option value="gemini-3.1-flash-lite-image">Gemini 3.1 Flash Lite Image (Fast)</option>
+                <option value="gemini-3-pro-image">Gemini 3 Pro Image (Highest Quality)</option>
               </optgroup>
               <option value="__custom__">Custom model (enter manually)</option>
             </select>
@@ -212,7 +211,7 @@ export function AIGenerateImageModal({
                   type="text"
                   value={selectedModel}
                   onChange={(e) => setSelectedModel(e.target.value)}
-                  placeholder="e.g. gpt-image-1.5, imagen-3.0-generate-002, dall-e-3"
+                  placeholder="e.g. gpt-image-2.6-sunburst, gemini-3.1-flash-image, google/gemini-3.1-flash-image"
                   disabled={loading}
                   className="w-full text-xs rounded-xl border border-input bg-background px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
                   autoFocus

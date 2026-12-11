@@ -117,7 +117,7 @@ describe('AISettingsPage — OpenRouter (issue #61)', () => {
     // Stay on OpenAI (default) but type an OpenRouter slug as a custom image model
     const imageSelect = screen.getByLabelText('Image generation model (optional)');
     await user.selectOptions(imageSelect, '__custom__');
-    const customInput = screen.getByPlaceholderText(/gpt-image-1\.5, gemini-2\.0-flash/);
+    const customInput = screen.getByPlaceholderText(/gpt-image-2\.6-sunburst, gemini-3\.1-flash-image/);
     await user.clear(customInput);
     await user.type(customInput, 'google/gemini-2.5-flash-image');
 
@@ -133,7 +133,7 @@ describe('AISettingsPage — OpenRouter (issue #61)', () => {
 
     const imageSelect = screen.getByLabelText('Image generation model (optional)');
     expect(
-      within(imageSelect).getByRole('option', { name: /GPT-Image 1\.5 \(Recommended \/ Fast\)/ })
+      within(imageSelect).getByRole('option', { name: /GPT-Image 2\.6 Sunburst \(Recommended\)/ })
     ).toBeInTheDocument();
     // No live image-catalog fetch for OpenAI (static optgroups)
     expect(mockedGetModels).not.toHaveBeenCalledWith(

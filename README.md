@@ -23,7 +23,7 @@ A self-hosted recipe management system with optional AI features powered by mult
 - **URL & Text Import**: Automatically extract recipes from cooking websites (with Cloudflare/WordPress REST API fallbacks) or by copy-pasting raw, unformatted recipe text from any source
 - **AI-Powered Features** (Optional):
   - Generate recipes from ingredients or descriptions
-  - AI Food Photography: Generate photorealistic culinary photos with Google Gemini 2.0 Flash / Imagen 3 or OpenAI GPT-Image models (`gpt-image-1.5`, `gpt-image-2.5-sunburst`, `gpt-image-1`) with independent image model selection and transparent fallback for legacy DALL-E configs
+  - AI Food Photography: Generate photorealistic culinary photos with Google Gemini image models (Nano Banana / Gemini Flash Image) or OpenAI GPT-Image 2.6 models, with independent image model selection and transparent fallbacks for legacy model configs
   - Smart meal planning suggestions
   - Ingredient substitution recommendations
   - Recipe enhancement
@@ -31,7 +31,7 @@ A self-hosted recipe management system with optional AI features powered by mult
 - **Meal Planning**: Plan multiple recipes per day across Breakfast, Lunch, Dinner, and Snack slots with optional meal times (`[HH:MM]`) and reusable meal-plan templates
 - **Shopping Lists**: Auto-generate shopping lists from meal plans or add items via a pinned quick-add bar with one-tap recent item chips, automatic keyword-based grocery category detection (~180 common items), collapsible aisle sections, and a collapsed Completed section
 - **Batch Cooking**: Guided 3-step batch cooking session wizard (select recipes → review portions & local-calendar prep date → generate timeline), one-click `Freezer-Friendly` tag bootstrapping, and batch cooking analytics
-- **Multi-Provider AI & BYOK (Bring Your Own Key)**: Choose your preferred AI provider (OpenAI, Anthropic, Google AI, OpenRouter, Ollama, or none) with dynamic model listing, 1-hour caching, live model refresh, independent text vs image models, custom model overrides, and admin-selectable **Shared Instance Key** vs. **Per-User BYOK** modes
+- **Multi-Provider AI & BYOK (Bring Your Own Key)**: Choose your preferred AI provider (OpenAI, Anthropic, Google AI, OpenRouter, Ollama, or none) with dynamic model listing, 1-hour caching, live model refresh, independent text vs image models, custom model overrides, and admin-selectable key modes — **Per-User BYOK (the default)** or **Shared Instance Key**
 - **Granular Shared Library, Creator Attribution & Per-User Taxonomies**: Choose which elements are shared across all household/team users in Admin Settings — **Recipes & Tags** (with optional **"Show who added or created each recipe"** attribution badges), **Collections & Favorites**, **Meal Plans & Templates**, **Shopping Lists**, **Pantry Inventory**, and **Batch Cooking Plans** — or switch to **Per-User Private Library** mode at any time, with per-user category/tag taxonomy scoping
 - **In-App Feedback Widget & Admin Inbox**: Built-in floating feedback widget for reporting bugs or requesting features (automatically capturing route, viewport, and browser metadata) paired with an admin-only `/admin/feedback` triage inbox
 - **System Status & Updates**: Admin-only **Settings → System** tab shows installed vs. available version, release notes, uptime, database and uploads size, last backup/restore, and migration status — updates are applied manually via your deployment (see [Updating](https://github.com/mortegaux/nommable/wiki/Updating))
@@ -57,11 +57,9 @@ Step-by-step instructions for using Nommable live in the [wiki](https://github.c
 - [Email Setup](https://github.com/mortegaux/nommable/wiki/Email-Setup) — SMTP configuration for invitations
 - [Home Assistant](https://github.com/mortegaux/nommable/wiki/Home-Assistant) — read-only summary endpoints for automation
 
-## Pricing & AI Credits
+## AI Access (BYOK)
 
-- **Free Trial:** New accounts include **10 free AI credits** to test AI recipe importing, meal planning, and food photography.
-- **Managed AI Credits:** After using free trial credits, users can subscribe to a central coordinator service. This service manages billing and securely proxies AI requests to the platform's master API pool, allowing for a seamless, managed experience across self-hosted instances.
-- **BYOK (Bring Your Own Key):** Users can optionally enter their own OpenAI, Anthropic, or Google API keys in Settings at any time for **unlimited free AI usage** with zero subscription required.
+Nommable is **bring-your-own-key (BYOK)**: add your own OpenAI, Anthropic, Google AI, or OpenRouter API key in **Settings → AI** for unlimited AI usage, or run a free local model via **Ollama** with no key at all.
 
 ## Tech Stack
 
@@ -138,13 +136,13 @@ On first run, open the app and complete the onboarding wizard at `/setup` to cre
 
 After creating an account, navigate to **AI Settings** to configure your preferred AI provider:
 
-1. Choose your provider (OpenAI, Anthropic, Google AI, or Ollama)
+1. Choose your provider (OpenAI, Anthropic, Google AI, OpenRouter, or Ollama)
 2. Enter your API key (not required for Ollama)
 3. Select your Text & Recipe Generation model from the dynamically populated list (or click **"Refresh models"** to query the provider live for newly released or installed models; custom model names are also supported)
-4. (Optional) Configure an independent **Image Generation Model** (OpenAI `gpt-image-1.5`, `gpt-image-2.5-sunburst`, `gpt-image-1`, Google Gemini 2.0 Flash, or Imagen 3) with an optional dedicated image API key for cross-provider generation
+4. (Optional) Configure an independent **Image Generation Model** (OpenAI GPT-Image 2.6 family, or Google Gemini image models — Nano Banana / Gemini Flash Image) with an optional dedicated image API key for cross-provider generation
 5. Enable AI features
 
-**Note:** AI features work out of the box using managed AI credits (10 free trial credits included). Alternatively, users can bring their own API key (BYOK) in AI Settings for unlimited free usage.
+**Note:** Nommable is BYOK-first: each user brings their own API key in AI Settings for unlimited free usage (or runs a free local model with Ollama — no key needed).
 
 ## Project Structure
 

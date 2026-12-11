@@ -201,6 +201,7 @@ describe('managedGoogleFlashImageChain', () => {
   it('does not duplicate the resolved model when it is already in the chain', () => {
     expect(managedGoogleFlashImageChain('gemini-2.5-flash-image')).toEqual([
       'gemini-2.5-flash-image',
+      'gemini-3.1-flash-image',
     ]);
   });
 });

@@ -300,7 +300,7 @@ export function ImageUpload({
               <div className="space-y-3">
                 <div>
                   <label className="block text-xs font-medium text-muted-foreground mb-1">
-                    Image prompt (Google Imagen 3 or OpenAI)
+                    Image prompt (Google Gemini or OpenAI)
                   </label>
                   <textarea
                     rows={2}

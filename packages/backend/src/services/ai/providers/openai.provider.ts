@@ -371,15 +371,23 @@ Return a JSON object with an "items" array.`;
 
   async generateImage(prompt: string, modelOverride?: string): Promise<{ buffer: Buffer; mimeType: string }> {
     const requested = modelOverride && modelOverride.trim();
-    // OpenAI retired dall-e-3 and dall-e-2 in 2026 in favor of the gpt-image series.
-    // If the user requested a retired DALL-E model, prioritize modern gpt-image models first
-    // to avoid wasting an API round-trip on a known-failing 400 error.
-    const isLegacyDalle = requested && (requested === 'dall-e-3' || requested === 'dall-e-2');
-    const candidates = isLegacyDalle
-      ? ['gpt-image-1.5', 'gpt-image-1', 'gpt-image-2.5-sunburst', requested]
+    // OpenAI's 2026 deprecations retired the DALL-E line (May 2026) and
+    // gpt-image-1/1-mini/1.5 (Oct-Dec 2026); the gpt-image-2.6 family is
+    // current (verified against OpenAI's deprecations page, 2026-12-11).
+    // If the user requested a retired model, prioritize current gpt-image
+    // models first to avoid wasting an API round-trip on a known-dead
+    // model (self-hosted gateways may still serve the requested one).
+    const isLegacyImage =
+      requested &&
+      (requested === 'dall-e-3' ||
+        requested === 'dall-e-2' ||
+        requested.startsWith('gpt-image-1') ||
+        requested.startsWith('chatgpt-image'));
+    const candidates = isLegacyImage
+      ? ['gpt-image-2.6-sunburst', 'gpt-image-2.6-flare', requested]
       : requested
-      ? [requested, 'gpt-image-1.5', 'gpt-image-1', 'gpt-image-2.5-sunburst', 'dall-e-3', 'dall-e-2']
-      : ['gpt-image-1.5', 'gpt-image-1', 'gpt-image-2.5-sunburst', 'dall-e-3', 'dall-e-2'];
+      ? [requested, 'gpt-image-2.6-sunburst', 'gpt-image-2.6-flare']
+      : ['gpt-image-2.6-sunburst', 'gpt-image-2.6-flare'];
 
     const modelsToTry = [...new Set(candidates)];
 

@@ -23,14 +23,18 @@ export default function SettingsPage() {
   // Used by the AI setup CTA when AI isn't configured yet.
   // ('aikey' is a legacy alias from before the tabs were merged.)
   const rawTab = searchParams.get('tab');
-  const initialTab: Tab = rawTab === 'aikey' ? 'ai' : (rawTab as Tab) || 'account';
+  // BYOK-first: hidden tabs stay in the codebase for later re-enable but are
+  // unreachable via the nav or deep links (e.g. /settings?tab=billing).
+  const hiddenTabs: Tab[] = ['billing'];
+  const requestedTab: Tab = rawTab === 'aikey' ? 'ai' : (rawTab as Tab) || 'account';
+  const initialTab: Tab = hiddenTabs.includes(requestedTab) ? 'account' : requestedTab;
   const [activeTab, setActiveTab] = useState<Tab>(initialTab);
 
   const tabs = [
     { id: 'account' as Tab, label: 'Account', visible: true },
     { id: 'preferences' as Tab, label: 'Preferences', visible: true },
     { id: 'ai' as Tab, label: 'AI settings', visible: true },
-    { id: 'billing' as Tab, label: 'Billing & Credits', visible: true },
+    { id: 'billing' as Tab, label: 'Billing & Credits', visible: false }, // BYOK-first: hidden, component kept for re-enable
     { id: 'tokens' as Tab, label: 'API Tokens', visible: true },
     { id: 'webhooks' as Tab, label: 'Webhooks', visible: true },
     { id: 'users' as Tab, label: 'User management', visible: isAdmin },

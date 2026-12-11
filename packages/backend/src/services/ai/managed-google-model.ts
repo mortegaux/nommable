@@ -192,11 +192,13 @@ export function clearManagedGoogleModelCache(): void {
 
 /**
  * Last-resort image chain when Google's live model list cannot be fetched
- * at all. `gemini-2.5-flash-image` is the dedicated Flash image model the
- * codebase already treats as its image default; the live list is always
- * tried first and supersedes this the moment it changes.
+ * at all. The head entry is the current dedicated Flash image model (Nano
+ * Banana 2 tier); `gemini-2.5-flash-image` is its legacy predecessor, kept
+ * as a second resort since Google's docs still serve it. The live list is
+ * always tried first and supersedes this the moment it changes.
  */
 export const MANAGED_GOOGLE_FLASH_IMAGE_FALLBACKS: string[] = [
+  'gemini-3.1-flash-image',
   'gemini-2.5-flash-image',
 ];
 
