@@ -631,7 +631,7 @@ export default function SetupWizardPage() {
                   <Zap className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> Bring your own key (BYOK)
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Each user adds their own OpenAI, Anthropic, Google AI Studio, or OpenRouter key in Settings → AI, or runs a free local model with Ollama. Your key stays on your server — no credits, no subscription.
+                  Each user adds their own OpenAI, Anthropic, Google AI Studio, or OpenRouter key in Settings → AI, or runs a free local model with Ollama. Your key stays on your server.
                 </p>
               </div>
 
