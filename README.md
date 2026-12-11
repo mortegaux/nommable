@@ -57,10 +57,12 @@ Step-by-step instructions for using Nommable live in the [wiki](https://github.c
 - [Email Setup](https://github.com/mortegaux/nommable/wiki/Email-Setup) — SMTP configuration for invitations
 - [Home Assistant](https://github.com/mortegaux/nommable/wiki/Home-Assistant) — read-only summary endpoints for automation
 
-## Pricing & AI Credits
+## AI Access & Pricing
 
-- **BYOK (Bring Your Own Key) — the default:** Nommable is bring-your-own-key. Each user enters their own OpenAI, Anthropic, Google, or OpenRouter API key in Settings for **unlimited AI usage** with zero subscription. A free local model via Ollama works with no key at all.
-- **Managed AI Credits (opt-in):** On deployments where the operator provides master API keys (or a coordinator service is configured), AI also works out of the box: new accounts include **10 free AI credits**, after which users can subscribe to the central coordinator service. The coordinator manages billing and securely proxies AI requests to the platform's master API pool for a seamless, managed experience.
+Nommable is **bring-your-own-key (BYOK) first** — there is no subscription and no credits required to use AI.
+
+- **BYOK (the default):** Add your own OpenAI, Anthropic, Google AI, or OpenRouter API key in **Settings → AI** for unlimited AI usage. A free local model via **Ollama** works with no key at all.
+- **Managed AI Credits (optional, off by default):** Only on deployments where the operator supplies master API keys or a coordinator service can AI also work out of the box — new accounts receive 10 starter credits, after which users may subscribe to the coordinator's managed billing. This path stays inert on a standard BYOK install, so nothing is metered unless an operator opts in.
 
 ## Tech Stack
 
@@ -137,13 +139,13 @@ On first run, open the app and complete the onboarding wizard at `/setup` to cre
 
 After creating an account, navigate to **AI Settings** to configure your preferred AI provider:
 
-1. Choose your provider (OpenAI, Anthropic, Google AI, or Ollama)
+1. Choose your provider (OpenAI, Anthropic, Google AI, OpenRouter, or Ollama)
 2. Enter your API key (not required for Ollama)
 3. Select your Text & Recipe Generation model from the dynamically populated list (or click **"Refresh models"** to query the provider live for newly released or installed models; custom model names are also supported)
 4. (Optional) Configure an independent **Image Generation Model** (OpenAI GPT-Image 2.6 family, or Google Gemini image models — Nano Banana / Gemini Flash Image) with an optional dedicated image API key for cross-provider generation
 5. Enable AI features
 
-**Note:** Nommable is BYOK-first: each user brings their own API key in AI Settings for unlimited free usage (or runs a free local model with Ollama — no key needed). On managed deployments where the operator provides master keys, AI also works out of the box with 10 free trial credits.
+**Note:** Nommable is BYOK-first: each user brings their own API key in AI Settings for unlimited free usage (or runs a free local model with Ollama — no key needed). On managed deployments where the operator provides master keys, AI also works out of the box with 10 starter credits, then optional managed billing.
 
 ## Project Structure
 
