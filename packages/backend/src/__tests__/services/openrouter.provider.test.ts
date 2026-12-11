@@ -195,7 +195,7 @@ describe('OpenRouterProvider', () => {
     it('listModels(type=image) returns the static OpenAI catalog unchanged', async () => {
       const models = await AIService.listModels({ provider: 'openai', type: 'image' });
       expect(models.length).toBeGreaterThan(0);
-      expect(models.find((m) => m.isDefault)?.id).toBe('gpt-image-1.5');
+      expect(models.find((m) => m.isDefault)?.id).toBe('gpt-image-2.6-sunburst');
     });
 
     it('listModels(type=image) discovers OpenRouter image models from the Images catalog', async () => {
