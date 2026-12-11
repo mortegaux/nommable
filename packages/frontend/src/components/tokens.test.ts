@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-// @ts-ignore — tailwind.config.js ships no type declarations
+// @ts-expect-error — tailwind.config.js ships no type declarations
 import tailwindConfig from '../../tailwind.config.js';
 
 // Static audit of the real CSS file (the `?raw` import returns empty

@@ -14,7 +14,7 @@ export const pantryController = {
     try {
       const items = await pantryService.getAllItems(req.userId!);
       res.json(items);
-    } catch (error: any) {
+    } catch {
       // Match the standard error shape used by the other AI endpoints
       // instead of leaking the raw provider message.
       res.status(500).json({ error: 'Internal server error' });

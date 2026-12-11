@@ -46,7 +46,7 @@ export default function MealPlanDashboard() {
     if (!id) return;
     try {
       await mealPlanApi.exportToCalendar(id);
-    } catch (err) {
+    } catch {
       toast.error('Failed to export calendar. Please try again.');
     }
   };

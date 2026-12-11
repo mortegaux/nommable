@@ -74,7 +74,6 @@ export class PantryService {
     
     // Normalization & Merging logic
     const normalizedName = ingredientNormalizationService.normalizeName(data.name);
-    const normalizedUnit = ingredientNormalizationService.normalizeUnit(data.unit);
 
     const existingItems = await this.pantryRepo.find({
       where: sharedPantry ? {} : { userId },

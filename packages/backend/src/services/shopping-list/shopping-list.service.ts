@@ -101,7 +101,6 @@ export class ShoppingListService {
       
       for (const itemDto of dto.items) {
         const normalizedName = ingredientNormalizationService.normalizeName(itemDto.name);
-        const normalizedUnit = ingredientNormalizationService.normalizeUnit(itemDto.unit || 'piece');
 
         const existingItem = finalItems.find(i => 
           ingredientNormalizationService.normalizeName(i.name) === normalizedName
@@ -523,7 +522,6 @@ export class ShoppingListService {
         const finalItems: ShoppingListItem[] = [];
         for (const itemDto of dto.items) {
           const normalizedName = ingredientNormalizationService.normalizeName(itemDto.name);
-          const normalizedUnit = ingredientNormalizationService.normalizeUnit(itemDto.unit || 'piece');
 
           const existingItem = finalItems.find(i => 
             ingredientNormalizationService.normalizeName(i.name) === normalizedName
@@ -600,7 +598,7 @@ export class ShoppingListService {
     userId: string,
     itemDto: ShoppingListItemCreateDto
   ): Promise<ShoppingList> {
-    const shoppingList = await this.findById(listId, userId);
+    await this.findById(listId, userId);
 
     const existingItems = await this.shoppingListItemRepo.find({
       where: { shoppingListId: listId },

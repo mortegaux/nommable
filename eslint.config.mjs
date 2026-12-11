@@ -23,8 +23,17 @@ export default tseslint.config(
       sourceType: 'module',
     },
     rules: {
-      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       '@typescript-eslint/no-explicit-any': 'warn',
     },
-  }
+  },
+  {
+    // Migrations are frozen history: the db-upgrade fixtures replay the full
+    // migration set over old baselines, so escape style there must not be
+    // churned by lint cleanups (issue #146).
+    files: ['packages/backend/src/db/migrations/**/*.ts'],
+    rules: {
+      'no-useless-escape': 'off',
+    },
+  },
 );

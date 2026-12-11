@@ -116,13 +116,11 @@ async function seedPantryItem(
 
 describe('Meal-plan shopping list generation (#22)', () => {
   let token: string;
-  let otherToken: string;
 
   beforeEach(async () => {
     await createTestUser(TEST_USER_ID);
     await createTestUser(OTHER_USER_ID);
     token = createTestToken(TEST_USER_ID);
-    otherToken = createTestToken(OTHER_USER_ID);
   });
 
   // Sharing defaults to ON (household app). Isolation tests flip the

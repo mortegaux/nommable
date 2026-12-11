@@ -521,7 +521,7 @@ export const ImportReviewPage = () => {
     try {
       const response = await api.get('/recipes/review-queue');
       setRecipes(response.data);
-    } catch (err) {
+    } catch {
       toast.error('Failed to load import queue');
     } finally {
       setLoading(false);
@@ -538,7 +538,7 @@ export const ImportReviewPage = () => {
       await api.post(`/recipes/${id}/confirm-import`);
       toast.success('Recipe confirmed and added to library');
       await fetchQueue();
-    } catch (err) {
+    } catch {
       toast.error('Failed to confirm import');
     } finally {
       setBusyId(null);
@@ -551,7 +551,7 @@ export const ImportReviewPage = () => {
       await api.delete(`/recipes/${id}`);
       toast.success('Import discarded');
       await fetchQueue();
-    } catch (err) {
+    } catch {
       toast.error('Failed to delete import');
     }
   };

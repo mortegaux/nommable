@@ -71,7 +71,7 @@ export const authMiddleware = async (
     req.userRole = appUser.role;
 
     next();
-  } catch (error) {
+  } catch {
     return res.status(401).json({ error: 'Invalid session' });
   }
 };

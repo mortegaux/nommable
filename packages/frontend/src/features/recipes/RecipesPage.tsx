@@ -286,10 +286,13 @@ export default function RecipesPage() {
       } catch (error) {
         console.error('Failed to load recipes:', error);
       } finally {
-        if (requestId !== requestIdRef.current) return; // stale response, ignore
-        firstLoadRef.current = false;
-        setInitialLoading(false);
-        setIsRefreshing(false);
+        // Only the freshest in-flight request may clear loading state; a
+        // stale response (superseded by a newer one) must not clobber it.
+        if (requestId === requestIdRef.current) {
+          firstLoadRef.current = false;
+          setInitialLoading(false);
+          setIsRefreshing(false);
+        }
       }
     },
     [

@@ -46,7 +46,7 @@ export class MealPlanContextService {
 
         recentRecipeIds = recentMealPlanRecipes.map((r) => r.recipe_id);
         console.log('[MealPlanContext] Found', recentRecipeIds.length, 'recently used recipes');
-      } catch (error: any) {
+      } catch {
         console.log('[MealPlanContext] No recent meal plans found, continuing with empty list');
         recentRecipeIds = [];
       }

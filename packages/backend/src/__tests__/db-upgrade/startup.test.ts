@@ -3,7 +3,6 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import Database from 'better-sqlite3';
 import { DataSource } from 'typeorm';
-import { AppDataSource } from '../../db/data-source';
 import { StartupError, initializeDatabase } from '../../db/startup';
 import { buildFixtureDb, dataSourceOptionsFor } from './fixtures';
 
