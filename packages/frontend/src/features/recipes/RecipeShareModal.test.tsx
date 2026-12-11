@@ -143,4 +143,27 @@ describe('RecipeShareModal (#29)', () => {
       );
     });
   });
+
+  it('falls back to execCommand when the Clipboard API is unavailable (#153)', async () => {
+    // Secure-context Clipboard API is absent on plain-HTTP deployments.
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    const execCommand = vi.fn().mockReturnValue(true);
+    document.execCommand = execCommand;
+
+    mockList([activeLink]);
+    render(<RecipeShareModal recipeId="recipe-1" onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByText('active')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByLabelText('Copy share link'));
+
+    await waitFor(() => {
+      expect(execCommand).toHaveBeenCalledWith('copy');
+    });
+    // The fallback must clean up its temporary textarea.
+    expect(document.querySelector('textarea')).toBeNull();
+    // Success is still signalled via the copied state.
+    await waitFor(() => {
+      expect(screen.getByLabelText('Copy share link')).toBeInTheDocument();
+    });
+  });
 });

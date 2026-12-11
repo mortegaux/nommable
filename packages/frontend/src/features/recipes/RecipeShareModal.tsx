@@ -101,7 +101,21 @@ export function RecipeShareModal({ recipeId, onClose }: RecipeShareModalProps) {
     // how the link was created.
     const url = `${window.location.origin}/recipes/share/${link.token}`;
     try {
-      await navigator.clipboard.writeText(url);
+      // navigator.clipboard requires a secure context (HTTPS/localhost);
+      // fall back to textarea + execCommand on insecure origins (#153).
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (!ok) throw new Error('execCommand copy failed');
+      }
       setCopiedToken(link.token);
       toastSuccess('Share link copied to clipboard.');
     } catch {
@@ -121,7 +135,7 @@ export function RecipeShareModal({ recipeId, onClose }: RecipeShareModalProps) {
 
   return (
     <Dialog title="Share recipe" onClose={onClose}>
-      <div className="space-y-6">
+      <div className="p-6 space-y-6">
         <section>
           <h3 className="text-sm font-semibold mb-2">Create a new link</h3>
           <p className="text-xs text-muted-foreground mb-3">
