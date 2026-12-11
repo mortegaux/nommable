@@ -45,6 +45,9 @@ jobs:
       - name: Build workspaces (shared, backend, frontend)
         run: npm run build
 
+      - name: Lint (errors only)
+        run: npm run lint -- --quiet
+
       - name: Backend tests (jest)
         run: npm run test -w packages/backend
 

@@ -33,7 +33,7 @@ export class AddRecipeShareLimits1798000000000 implements MigrationInterface {
         }
     }
 
-    public async down(queryRunner: QueryRunner): Promise<void> {
+    public async down(_queryRunner: QueryRunner): Promise<void> {
         // SQLite cannot reliably DROP COLUMN across supported versions; the
         // additive columns are harmless if a downgrade is ever needed
         // (same posture as 1793000000000's down()).

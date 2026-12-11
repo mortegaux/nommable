@@ -33,7 +33,7 @@ export default function RegisterPage() {
         const response = await invitationApi.validate(token);
         setInvitationEmail(response.data.email);
         setInvitationValid(true);
-      } catch (err: any) {
+      } catch {
         setError('Invalid or expired invitation link.');
       } finally {
         setLoading(false);

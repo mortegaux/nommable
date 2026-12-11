@@ -1,7 +1,6 @@
 import { Recipe } from '../../db/entities/Recipe';
 import { Ingredient } from '../../db/entities/Ingredient';
 import { RecipeImportStatus, ImportConfidenceReport } from '@nommable/shared';
-import { logger } from '../../utils/logger';
 
 export class ImportConfidenceService {
   /**

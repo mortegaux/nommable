@@ -98,6 +98,7 @@ export function validateAppName(value: unknown): string | null {
   // No angle brackets or control characters: the name is rendered as text,
   // but never accept anything that could look like markup if it ever leaks
   // into an unescaped context. No custom CSS/HTML is allowed (issue #55).
+  // eslint-disable-next-line no-control-regex -- intentional: this validation exists specifically to REJECT control characters (issue #55)
   if (/[<>\u0000-\u001F\u007F]/.test(trimmed)) {
     throw new AppError(400, 'App name must not contain angle brackets or control characters');
   }

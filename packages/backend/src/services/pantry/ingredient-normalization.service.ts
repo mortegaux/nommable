@@ -1,5 +1,3 @@
-import { logger } from '../../utils/logger';
-
 export interface NormalizedIngredient {
   canonicalName: string;
   originalName: string;

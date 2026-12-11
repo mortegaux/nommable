@@ -217,7 +217,7 @@ export class RecipeService {
       for (let i = 0; i < query.includeIngredients.length; i++) {
         const paramName = `includeIng${i}`;
         qb.andWhere(
-          `EXISTS (SELECT 1 FROM ingredients ing WHERE ing.\"recipe_id\" = recipe.id AND LOWER(ing.name) LIKE LOWER(:${paramName}))`,
+          `EXISTS (SELECT 1 FROM ingredients ing WHERE ing."recipe_id" = recipe.id AND LOWER(ing.name) LIKE LOWER(:${paramName}))`,
           { [paramName]: `%${query.includeIngredients[i]}%` }
         );
       }
@@ -228,7 +228,7 @@ export class RecipeService {
       for (let i = 0; i < query.excludeIngredients.length; i++) {
         const paramName = `excludeIng${i}`;
         qb.andWhere(
-          `NOT EXISTS (SELECT 1 FROM ingredients ing WHERE ing.\"recipe_id\" = recipe.id AND LOWER(ing.name) LIKE LOWER(:${paramName}))`,
+          `NOT EXISTS (SELECT 1 FROM ingredients ing WHERE ing."recipe_id" = recipe.id AND LOWER(ing.name) LIKE LOWER(:${paramName}))`,
           { [paramName]: `%${query.excludeIngredients[i]}%` }
         );
       }
@@ -260,11 +260,11 @@ export class RecipeService {
     // Source filter
     if (query.source?.length) {
       const conditions: string[] = [];
-      if (query.source.includes('ai-generated')) conditions.push('recipe.\"is_ai_generated\" = 1');
+      if (query.source.includes('ai-generated')) conditions.push('recipe."is_ai_generated" = 1');
       if (query.source.includes('imported'))
-        conditions.push('(recipe.\"is_ai_generated\" = 0 AND recipe.\"source_url\" IS NOT NULL)');
+        conditions.push('(recipe."is_ai_generated" = 0 AND recipe."source_url" IS NOT NULL)');
       if (query.source.includes('manual'))
-        conditions.push('(recipe.\"is_ai_generated\" = 0 AND recipe.\"source_url\" IS NULL)');
+        conditions.push('(recipe."is_ai_generated" = 0 AND recipe."source_url" IS NULL)');
       if (conditions.length) qb.andWhere(`(${conditions.join(' OR ')})`);
     }
 
@@ -283,7 +283,6 @@ export class RecipeService {
   async findById(id: string, userId: string): Promise<RecipeInterface> {
     const recipe = await this.findRecipeById(id, userId);
     const settings = await SystemSettingsService.getSettings();
-    const sharedRecipes = settings.sharedRecipes;
     const showAuthor = settings.sharedRecipes && settings.showRecipeAuthor;
     return RecipeService.formatRecipeWithAuthor(recipe, showAuthor);
   }

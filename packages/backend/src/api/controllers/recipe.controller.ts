@@ -422,7 +422,7 @@ export class RecipeController {
     }
   }
 
-  async generateImage(req: AuthRequest, res: Response, next: NextFunction) {
+  async generateImage(req: AuthRequest, res: Response, _next: NextFunction) {
     try {
       // Image generation doesn't go through resolveProvider, so apply the
       // managed credit gate explicitly.

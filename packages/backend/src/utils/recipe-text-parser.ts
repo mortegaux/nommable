@@ -359,7 +359,7 @@ export function parseRecipeFromTextHeuristic(rawText: string): AIGeneratedRecipe
         continue; // Skip standalone "Step 1" header lines
       }
       const cleanedStep = line
-        .replace(/^(?:step\s*\d+\s*[:.\-–]?\s*|\d+\s*[.):\-]\s*|[•*▪▫\-–—]\s*)/i, '')
+        .replace(/^(?:step\s*\d+\s*[:.\-–]?\s*|\d+\s*[.):-]\s*|[•*▪▫\-–—]\s*)/i, '')
         .trim();
       if (cleanedStep.length > 3) {
         instructions.push(cleanedStep);
@@ -418,7 +418,7 @@ export function parseRecipeFromTextHeuristic(rawText: string): AIGeneratedRecipe
       if (seenIngredients || COOKING_VERBS.test(line) || /^\d+[.)]\s+/.test(line)) {
         inInstructions = true;
         const cleanedStep = line
-          .replace(/^(?:step\s*\d+\s*[:.\-–]?\s*|\d+\s*[.):\-]\s*|[•*▪▫\-–—]\s*)/i, '')
+          .replace(/^(?:step\s*\d+\s*[:.\-–]?\s*|\d+\s*[.):-]\s*|[•*▪▫\-–—]\s*)/i, '')
           .trim();
         if (cleanedStep.length > 3) {
           instructions.push(cleanedStep);
@@ -437,7 +437,7 @@ export function parseRecipeFromTextHeuristic(rawText: string): AIGeneratedRecipe
   if (ingredients.length === 0 && instructions.length === 0 && lines.length > 1) {
     for (const line of lines.slice(1)) {
       const cleanedStep = line
-        .replace(/^(?:step\s*\d+\s*[:.\-–]?\s*|\d+\s*[.):\-]\s*)/i, '')
+        .replace(/^(?:step\s*\d+\s*[:.\-–]?\s*|\d+\s*[.):-]\s*)/i, '')
         .trim();
       if (cleanedStep) instructions.push(cleanedStep);
     }
@@ -487,7 +487,7 @@ export function normalizeRawRecipeJson(raw: any): AIGeneratedRecipe {
 
   const instructions = rawInstructions
     .map((step: any) => (typeof step === 'string' ? step : step?.text || ''))
-    .map((s: string) => s.replace(/^(?:step\s*\d+\s*[:.\-–]?\s*|\d+\s*[.):\-]\s*)/i, '').trim())
+    .map((s: string) => s.replace(/^(?:step\s*\d+\s*[:.\-–]?\s*|\d+\s*[.):-]\s*)/i, '').trim())
     .filter(Boolean);
 
   return {

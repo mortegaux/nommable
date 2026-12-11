@@ -218,7 +218,7 @@ export class UserController {
           },
           headers: toAuthHeaders(req),
         });
-      } catch (err) {
+      } catch {
         throw new AppError(401, 'Current password is incorrect');
       }
 
