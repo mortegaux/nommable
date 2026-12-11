@@ -57,12 +57,9 @@ Step-by-step instructions for using Nommable live in the [wiki](https://github.c
 - [Email Setup](https://github.com/mortegaux/nommable/wiki/Email-Setup) — SMTP configuration for invitations
 - [Home Assistant](https://github.com/mortegaux/nommable/wiki/Home-Assistant) — read-only summary endpoints for automation
 
-## AI Access & Pricing
+## AI Access (BYOK)
 
-Nommable is **bring-your-own-key (BYOK) first** — there is no subscription and no credits required to use AI.
-
-- **BYOK (the default):** Add your own OpenAI, Anthropic, Google AI, or OpenRouter API key in **Settings → AI** for unlimited AI usage. A free local model via **Ollama** works with no key at all.
-- **Managed AI Credits (optional, off by default):** Only on deployments where the operator supplies master API keys or a coordinator service can AI also work out of the box — new accounts receive 10 starter credits, after which users may subscribe to the coordinator's managed billing. This path stays inert on a standard BYOK install, so nothing is metered unless an operator opts in.
+Nommable is **bring-your-own-key (BYOK)**: add your own OpenAI, Anthropic, Google AI, or OpenRouter API key in **Settings → AI** for unlimited AI usage, or run a free local model via **Ollama** with no key at all.
 
 ## Tech Stack
 
@@ -145,7 +142,7 @@ After creating an account, navigate to **AI Settings** to configure your preferr
 4. (Optional) Configure an independent **Image Generation Model** (OpenAI GPT-Image 2.6 family, or Google Gemini image models — Nano Banana / Gemini Flash Image) with an optional dedicated image API key for cross-provider generation
 5. Enable AI features
 
-**Note:** Nommable is BYOK-first: each user brings their own API key in AI Settings for unlimited free usage (or runs a free local model with Ollama — no key needed). On managed deployments where the operator provides master keys, AI also works out of the box with 10 starter credits, then optional managed billing.
+**Note:** Nommable is BYOK-first: each user brings their own API key in AI Settings for unlimited free usage (or runs a free local model with Ollama — no key needed).
 
 ## Project Structure
 
