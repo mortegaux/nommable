@@ -1,6 +1,6 @@
 {
   "name": "@nommable/frontend",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Nommable frontend web application",
   "type": "module",
   "scripts": {
