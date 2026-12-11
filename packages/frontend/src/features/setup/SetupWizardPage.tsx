@@ -3,7 +3,7 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import { setupApi } from '@/services/api';
 import { useAuthStore } from '@/store/auth.store';
 import { SETUP_USERNAME_HINT, validateSetupUsername } from './username-validation';
-import { AlertTriangle, Check, Zap } from 'lucide-react';
+import { Check, Zap } from 'lucide-react';
 import { Callout } from '@/components/Callout';
 
 type WizardStep = 1 | 2 | 3 | 4 | 5;
@@ -50,8 +50,8 @@ export default function SetupWizardPage() {
   const [sharedPantry, setSharedPantry] = useState(true);
   const [sharedBatchCooking, setSharedBatchCooking] = useState(true);
 
-  // Step 4: AI Configuration (Managed AI Credits)
-  const [aiEnabled, setAiEnabled] = useState(true);
+  // Step 4: AI Configuration (Bring Your Own Key — no instance-wide toggle;
+  // users add their own keys in Settings → AI, or run a local Ollama model)
   const [managedKeyDetected, setManagedKeyDetected] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -160,9 +160,8 @@ export default function SetupWizardPage() {
           sharedBatchCooking,
         },
         ai: {
-          enabled: aiEnabled,
-          imageProvider: aiEnabled ? 'google' : 'none',
-          imageModel: aiEnabled ? 'gemini-2.0-flash' : undefined,
+          enabled: true,
+          mode: 'byok',
         },
       });
 
@@ -615,74 +614,34 @@ export default function SetupWizardPage() {
             </form>
           )}
 
-          {/* STEP 4: AI FEATURES & FREE TRIAL */}
+          {/* STEP 4: AI FEATURES (BRING YOUR OWN KEY) */}
           {step === 4 && (
             <form onSubmit={handleFinishSetup} className="space-y-5">
               <div>
                 <h2 className="text-xl font-medium text-foreground">
-                  4. AI features & free trial
+                  4. AI features
                 </h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Do you want to enable AI features like recipe importing, smart meal planning, and AI food photography?
+                  Recipe importing from photos, smart meal planning, and AI food photography — powered by API keys you bring.
                 </p>
               </div>
 
-              {/* AI Enabled Yes/No Toggle */}
-              <div className="flex items-center justify-between rounded-xl border border-border p-4">
-                <div>
-                  <div className="font-medium text-foreground">Enable AI features?</div>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Powered by the server operator's managed key, metered with AI credits. Includes 10 free trial credits.
-                  </p>
+              <div className="rounded-xl border border-border p-4 space-y-2">
+                <div className="font-medium flex items-center gap-2">
+                  <Zap className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> Bring your own key (BYOK)
                 </div>
-                <div className="inline-flex rounded-lg border border-border p-1 bg-muted/40">
-                  <button
-                    type="button"
-                    onClick={() => setAiEnabled(true)}
-                    className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors ${
-                      aiEnabled
-                        ? 'bg-primary text-primary-foreground shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    Yes
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAiEnabled(false)}
-                    className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors ${
-                      !aiEnabled
-                        ? 'bg-primary text-primary-foreground shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    No
-                  </button>
-                </div>
+                <p className="text-xs text-muted-foreground">
+                  Each user adds their own OpenAI, Anthropic, Google AI Studio, or OpenRouter key in Settings → AI, or runs a free local model with Ollama. Your key stays on your server — no credits, no subscription.
+                </p>
               </div>
 
-              {aiEnabled && managedKeyDetected === false && (
-                <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-foreground space-y-2">
+              {managedKeyDetected === true && (
+                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 text-sm text-foreground space-y-2">
                   <div className="font-medium flex items-center gap-2">
-                    <AlertTriangle className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> No master key detected on this server
+                    <Zap className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> Server AI keys detected
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    This server's environment doesn't have a provider key yet, so AI
-                    features will remain off after setup until the operator sets one
-                    (for example <code>OPENAI_API_KEY</code> or{' '}
-                    <code>GOOGLE_AI_API_KEY</code>) and restarts. You can continue —
-                    or add your own key anytime in Settings → AI.
-                  </p>
-                </div>
-              )}
-
-              {aiEnabled && (
-                <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-foreground space-y-2">
-                  <div className="font-medium flex items-center gap-2">
-                    <Zap className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> Managed AI enabled (10 free trial credits)
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Each user gets 10 free AI credits to test out recipe generation and photo creation. Managed AI runs on a master key in this server's environment — if the operator hasn't set one, AI features stay off until they do. You can track your balance or add your own API key anytime later in Settings.
+                    This server's environment already carries provider keys, so AI features work right away. Users can still add their own keys anytime in Settings → AI.
                   </p>
                 </div>
               )}
@@ -742,23 +701,12 @@ export default function SetupWizardPage() {
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">AI features:</span>
                   <span className="font-medium text-foreground">
-                    {aiEnabled ? 'Enabled (managed AI credits)' : 'Disabled'}
+                    {managedKeyDetected === true
+                      ? 'Enabled (server AI keys detected)'
+                      : 'Bring your own key (Settings → AI)'}
                   </span>
                 </div>
               </div>
-
-              {aiEnabled && managedKeyDetected === false && (
-                <div className="mx-auto max-w-md rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-left text-sm text-foreground">
-                  <p className="font-medium flex items-center gap-2"><AlertTriangle className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> No master key detected on this server</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Managed AI is enabled, but this server's environment doesn't have a
-                    provider key yet, so AI features will remain off. The operator can set
-                    one (for example <code>OPENAI_API_KEY</code> or{' '}
-                    <code>GOOGLE_AI_API_KEY</code>) in the server environment and restart —
-                    or you can add your own key anytime in Settings → AI.
-                  </p>
-                </div>
-              )}
 
               <div className="pt-2">
                 <button

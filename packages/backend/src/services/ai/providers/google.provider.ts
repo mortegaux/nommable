@@ -515,11 +515,14 @@ Return ONLY a JSON object with an "items" array.`;
         const res = await tryGemini(cleanOverride);
         if (res) return res;
       } else if (cleanOverride.startsWith('imagen')) {
+        // Imagen endpoints are shut down at Google (verified 2026-12-11);
+        // these attempts only matter for stale saved configs, so they stay
+        // as last resorts ahead of a current Gemini image model.
         const resCompat = await tryOpenAICompat(cleanOverride);
         if (resCompat) return resCompat;
         const resPredict = await tryPredict(cleanOverride);
         if (resPredict) return resPredict;
-        const resGemini = await tryGemini('gemini-2.0-flash');
+        const resGemini = await tryGemini('gemini-3.1-flash-image');
         if (resGemini) return resGemini;
       } else {
         const res1 = await tryGemini(cleanOverride);
@@ -535,41 +538,29 @@ Return ONLY a JSON object with an "items" array.`;
         // Managed mode: use the resolved image chain first (newest stable
         // Flash image model from Google's live list), then the resolved
         // text Flash model — multimodal Flash models can also output
-        // images — then the Imagen strategies. The dead `gemini-2.0-flash`
-        // / `gemini-2.0-flash-exp` entries of the legacy chain below are
-        // deliberately NOT attempted here: they only add failed calls.
+        // images. The old Imagen fallbacks were removed: those endpoints
+        // are shut down at Google (verified 2026-12-11) and only added
+        // failed calls.
         for (const imageModel of this.managedImageChain) {
           const resImage = await tryGemini(imageModel);
           if (resImage) return resImage;
         }
         const resTextModel = await tryGemini(this.cleanModel);
         if (resTextModel) return resTextModel;
-
-        const resCompat = await tryOpenAICompat('imagen-3.0-generate-002');
-        if (resCompat) return resCompat;
-
-        const resPredict1 = await tryPredict('imagen-3.0-generate-002');
-        if (resPredict1) return resPredict1;
-
-        const resPredict2 = await tryPredict('imagen-3.0-fast-generate-001');
-        if (resPredict2) return resPredict2;
       } else {
         // Legacy default (BYOK and every other non-managed construction):
-        // unchanged — try Gemini multimodal first, then OpenAI compat Imagen, then predict
-        const resGemini = await tryGemini('gemini-2.0-flash');
+        // current Nano Banana-era image models first, then the user's text
+        // model as a multimodal fallback. The old chain's Imagen endpoints
+        // are shut down and gemini-2.0-flash/-exp were retired 2026-06-01,
+        // so those attempts were removed (verified 2026-12-11).
+        const resGemini = await tryGemini('gemini-3.1-flash-image');
         if (resGemini) return resGemini;
 
-        const resCompat = await tryOpenAICompat('imagen-3.0-generate-002');
-        if (resCompat) return resCompat;
+        const resNano = await tryGemini('gemini-nano-banana-2.1');
+        if (resNano) return resNano;
 
-        const resPredict1 = await tryPredict('imagen-3.0-generate-002');
-        if (resPredict1) return resPredict1;
-
-        const resPredict2 = await tryPredict('imagen-3.0-fast-generate-001');
-        if (resPredict2) return resPredict2;
-
-        const resGeminiExp = await tryGemini('gemini-2.0-flash-exp');
-        if (resGeminiExp) return resGeminiExp;
+        const resTextModel = await tryGemini(this.cleanModel);
+        if (resTextModel) return resTextModel;
       }
     }
 
@@ -586,13 +577,13 @@ Return ONLY a JSON object with an "items" array.`;
       rawMessage.includes('is not found for API version')
     ) {
       throw new Error(
-        `Google AI image generation is unavailable for your API key. Google requires a Google Cloud project with active billing for image generation models (Imagen/Gemini). If you are using a free Google AI Studio key, please enable billing in your Google Cloud project, or select OpenAI (DALL-E 3) for image generation in AI Settings.`
+        `Google AI image generation is unavailable for your API key. Image generation runs on Gemini image models (Nano Banana / Flash Image) — check that your key has access to image generation in your Google Cloud project, or select a different provider in AI Settings.`
       );
     }
 
     if (status === 403 || rawMessage.includes('PERMISSION_DENIED')) {
       throw new Error(
-        `Google AI permission denied: Your API key does not have permission to generate images. Please check your Google Cloud project permissions or billing status, or switch to OpenAI (DALL-E 3) in AI Settings.`
+        `Google AI permission denied: Your API key does not have permission to generate images. Please check your Google Cloud project permissions, or switch to a different provider in AI Settings.`
       );
     }
 

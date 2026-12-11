@@ -11,7 +11,7 @@ export const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
  * OpenRouter shift over time — prefer picking from the discovered list in AI
  * Settings (Refresh models) rather than relying on this default forever.
  */
-export const OPENROUTER_DEFAULT_TEXT_MODEL = 'openai/gpt-4o-mini';
+export const OPENROUTER_DEFAULT_TEXT_MODEL = 'openai/gpt-6-luna';
 
 /**
  * Documented default image model for OpenRouter's dedicated Images API

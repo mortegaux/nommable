@@ -64,7 +64,7 @@ describe('OpenRouterProvider', () => {
     it('defaults to the documented vision-capable text model', () => {
       const provider = new OpenRouterProvider('sk-or-test-key');
       expect((provider as any).model).toBe(OPENROUTER_DEFAULT_TEXT_MODEL);
-      expect(OPENROUTER_DEFAULT_TEXT_MODEL).toBe('openai/gpt-4o-mini');
+      expect(OPENROUTER_DEFAULT_TEXT_MODEL).toBe('openai/gpt-6-luna');
     });
 
     it('honors an explicit model override', () => {

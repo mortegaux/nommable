@@ -15,7 +15,7 @@ export class AnthropicProvider implements IAIProvider {
 
   constructor(apiKey: string, model?: string) {
     this.client = new Anthropic({ apiKey });
-    this.model = (model && model.trim()) || 'claude-3-5-sonnet-20241022';
+    this.model = (model && model.trim()) || 'claude-haiku-5-5';
   }
 
   async testConnection(): Promise<{ success: boolean; message: string }> {

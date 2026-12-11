@@ -237,14 +237,15 @@ export class SetupController {
         });
       }
 
-      // 5. Configure AI based on selected mode ('managed', 'byok', or 'disabled')
+      // 5. Configure AI based on selected mode ('byok' = bring your own key,
+      //    'managed' = operator env keys, or disabled)
       if (ai && ai.enabled) {
         const aiMode = ai.mode || (ai.geminiApiKey ? 'byok' : 'managed');
         const geminiKey = typeof ai.geminiApiKey === 'string' ? ai.geminiApiKey.trim() : '';
         const imageProvider = ai.imageProvider || 'google';
         const imageModel =
           imageProvider === 'google'
-            ? (typeof ai.imageModel === 'string' && ai.imageModel.trim()) || 'gemini-2.0-flash'
+            ? (typeof ai.imageModel === 'string' && ai.imageModel.trim()) || 'gemini-3.1-flash-image'
             : undefined;
         const imageKey = typeof ai.imageApiKey === 'string' ? ai.imageApiKey.trim() : '';
 
@@ -252,6 +253,10 @@ export class SetupController {
         let globalConfig = await aiConfigRepo.findOne({ where: { isGlobal: true } });
 
         if (aiMode === 'byok' && geminiKey) {
+          // Legacy wizard flow: an admin-supplied Gemini key is stored as
+          // the instance-wide key. The current wizard is BYOK-first and
+          // sends no key, so this branch only fires for API clients that
+          // still pass one.
           if (!globalConfig) {
             globalConfig = aiConfigRepo.create({
               userId: adminUser.id,
@@ -259,7 +264,7 @@ export class SetupController {
               aiMode: 'shared',
               provider: 'google',
               apiKey: encrypt(geminiKey),
-              model: 'gemini-2.0-flash',
+              model: 'gemini-3.8-flash',
               imageModel,
               imageApiKey: imageKey ? encrypt(imageKey) : undefined,
               enabled: true,
@@ -268,14 +273,17 @@ export class SetupController {
             globalConfig.userId = adminUser.id;
             globalConfig.provider = 'google';
             globalConfig.apiKey = encrypt(geminiKey);
-            globalConfig.model = 'gemini-2.0-flash';
+            globalConfig.model = 'gemini-3.8-flash';
             globalConfig.imageModel = imageModel;
             globalConfig.imageApiKey = imageKey ? encrypt(imageKey) : globalConfig.imageApiKey;
             globalConfig.enabled = true;
           }
           await aiConfigRepo.save(globalConfig);
         } else {
-          // Managed AI mode: remove global DB config so AIService falls back to server env master keys
+          // BYOK-first (or managed): no instance-wide key to store, so the
+          // global row is removed. With no global row, AIService resolves
+          // 'managed' when the server environment carries provider keys and
+          // 'per-user' (every user brings their own) otherwise.
           if (globalConfig) {
             await aiConfigRepo.remove(globalConfig);
           }
@@ -291,10 +299,10 @@ export class SetupController {
         AIService.clearCache();
       }
 
-      // Report the AI outcome so the wizard can be honest about Managed AI:
-      // the mode the admin picked, and whether this server's environment
-      // actually carries a master key for it. Managed with no detected key
-      // means AI stays off until the operator sets one — the wizard warns.
+      // Report the AI outcome so the wizard can be honest: the mode the
+      // admin picked (BYOK-first sends 'byok'), and whether this server's
+      // environment happens to carry provider keys — if so the instance
+      // runs in managed mode and AI works without anyone adding a key.
       const aiModeSelected = ai?.enabled
         ? ai.mode || (ai.geminiApiKey ? 'byok' : 'managed')
         : undefined;

@@ -33,7 +33,7 @@ export default function AISettingsPage({ hideHeader = false }: { hideHeader?: bo
   const [model, setModel] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
   const [enabled, setEnabled] = useState(true);
-  const [aiMode, setAiMode] = useState<AIMode>('shared');
+  const [aiMode, setAiMode] = useState<AIMode>('per-user');
   const [loading, setLoading] = useState(true);
   const [hasExisting, setHasExisting] = useState(false);
   const [message, setMessage] = useState('');
@@ -136,15 +136,16 @@ export default function AISettingsPage({ hideHeader = false }: { hideHeader?: bo
       setImageModel(loadedImageModel);
       if (loadedImageModel) {
         const known = [
-          'gemini-2.0-flash',
-          'imagen-3.0-generate-002',
-          'imagen-3.0-fast-generate-001',
-          'gpt-image-1.5',
-          'gpt-image-2.5-sunburst',
-          'gpt-image-1',
-          'dall-e-3',
-          'dall-e-2',
-          'google/gemini-2.5-flash-image',
+          'gemini-3.1-flash-image',
+          'gemini-nano-banana-3',
+          'gemini-nano-banana-2.1',
+          'gemini-3.1-flash-lite-image',
+          'gemini-3-pro-image',
+          'gemini-2.5-flash-image',
+          'gpt-image-2.6-sunburst',
+          'gpt-image-2.6-flare',
+          'openai/gpt-5.4-image-2',
+          'google/gemini-3.1-flash-image',
         ];
         setIsCustomImageModel(!known.includes(loadedImageModel));
       } else {
@@ -386,7 +387,7 @@ export default function AISettingsPage({ hideHeader = false }: { hideHeader?: bo
                 <span>
                   <span className="block text-sm font-medium text-foreground">Shared (site-wide)</span>
                   <span className="block text-xs text-muted-foreground">
-                    Everyone uses the key configured below. This is the current behavior.
+                    Everyone uses the key configured below (admin-managed).
                   </span>
                 </span>
               </label>
@@ -402,7 +403,7 @@ export default function AISettingsPage({ hideHeader = false }: { hideHeader?: bo
                 <span>
                   <span className="block text-sm font-medium text-foreground">Per-user (BYOK)</span>
                   <span className="block text-xs text-muted-foreground">
-                    Each user adds their own API key under Settings → AI Key. The key below is
+                    Default. Each user adds their own API key under Settings → AI Key. The key below is
                     ignored. Users without a key can&apos;t use AI features.
                   </span>
                 </span>
@@ -421,7 +422,7 @@ export default function AISettingsPage({ hideHeader = false }: { hideHeader?: bo
               onChange={(e) => handleProviderChange(e.target.value as AIProvider)}
               className="w-full rounded-lg border border-input bg-background px-4 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
             >
-              <option value="openai">OpenAI (GPT-4o, o1, GPT-4)</option>
+              <option value="openai">OpenAI (GPT-6 family)</option>
               <option value="anthropic">Anthropic (Claude)</option>
               <option value="google">Google AI (Gemini)</option>
               <option value="openrouter">OpenRouter (one key, many models)</option>
@@ -532,13 +533,13 @@ export default function AISettingsPage({ hideHeader = false }: { hideHeader?: bo
                       onChange={(e) => setModel(e.target.value)}
                       placeholder={
                         provider === 'openai'
-                          ? 'e.g. gpt-4o, o1'
+                          ? 'e.g. gpt-6-luna, gpt-6.1-terra'
                           : provider === 'anthropic'
-                            ? 'e.g. claude-3-5-sonnet-20241022'
+                            ? 'e.g. claude-sonnet-5-5'
                             : provider === 'google'
-                              ? 'e.g. gemini-1.5-flash'
+                              ? 'e.g. gemini-3.8-flash'
                               : provider === 'openrouter'
-                                ? 'e.g. openai/gpt-4o-mini, anthropic/claude-sonnet-4'
+                                ? 'e.g. openai/gpt-6-luna, anthropic/claude-sonnet-5.5'
                                 : 'e.g. llama3.2'
                       }
                       className="w-full rounded-lg border border-input bg-background px-4 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
@@ -576,29 +577,32 @@ export default function AISettingsPage({ hideHeader = false }: { hideHeader?: bo
                 >
                   <option value="">
                     {provider === 'google'
-                      ? 'Default (Google Gemini 2.0 Flash / Imagen 3)'
+                      ? 'Default (Gemini Flash Image / Nano Banana)'
                       : provider === 'openai'
-                      ? 'Default (OpenAI GPT-Image 1.5)'
+                      ? 'Default (GPT-Image 2.6)'
                       : provider === 'openrouter'
                       ? 'Default (OpenRouter recommended image model)'
                       : 'Default (Provider standard)'}
                   </option>
                   <optgroup label="OpenAI Image Models">
-                    <option value="gpt-image-1.5">GPT-Image 1.5 (Recommended / Fast)</option>
-                    <option value="gpt-image-2.5-sunburst">GPT-Image 2.5 Sunburst (Flagship Quality)</option>
-                    <option value="gpt-image-1">GPT-Image 1 (Standard)</option>
-                    <option value="dall-e-3">DALL-E 3 (Retired by OpenAI)</option>
-                    <option value="dall-e-2">DALL-E 2 (Retired by OpenAI)</option>
+                    <option value="gpt-image-2.6-sunburst">GPT-Image 2.6 Sunburst (Recommended)</option>
+                    <option value="gpt-image-2.6-flare">GPT-Image 2.6 Flare (Fast)</option>
                   </optgroup>
                   <optgroup label="Google AI">
-                    <option value="gemini-2.0-flash">
-                      Gemini 2.0 Flash (Multimodal photo generation)
+                    <option value="gemini-3.1-flash-image">
+                      Gemini 3.1 Flash Image (Recommended)
                     </option>
-                    <option value="imagen-3.0-generate-002">
-                      Imagen 3 High Quality (Requires Google Cloud billing)
+                    <option value="gemini-nano-banana-3">
+                      Nano Banana 3 (Flagship Quality, up to 8K)
                     </option>
-                    <option value="imagen-3.0-fast-generate-001">
-                      Imagen 3 Fast (Requires Google Cloud billing)
+                    <option value="gemini-nano-banana-2.1">
+                      Nano Banana 2.1 (High Quality)
+                    </option>
+                    <option value="gemini-3.1-flash-lite-image">
+                      Gemini 3.1 Flash Lite Image (Fast)
+                    </option>
+                    <option value="gemini-3-pro-image">
+                      Gemini 3 Pro Image (Highest Quality)
                     </option>
                   </optgroup>
                   {provider === 'openrouter' && availableImageModels.length > 0 && (
@@ -620,7 +624,7 @@ export default function AISettingsPage({ hideHeader = false }: { hideHeader?: bo
                       type="text"
                       value={imageModel}
                       onChange={(e) => setImageModel(e.target.value)}
-                      placeholder="e.g. gpt-image-1.5, gemini-2.0-flash, google/gemini-2.5-flash-image"
+                      placeholder="e.g. gpt-image-2.6-sunburst, gemini-3.1-flash-image, google/gemini-3.1-flash-image"
                       className="w-full rounded-lg border border-input bg-background px-4 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                       autoFocus
                     />

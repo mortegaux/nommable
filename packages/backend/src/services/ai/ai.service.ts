@@ -104,7 +104,12 @@ export class AIService {
    * - a saved global config row decides 'shared' vs 'per-user';
    * - no global row + at least one provider key in the server environment is
    *   'managed' (the operator's env key serves everyone, metered by credits);
-   * - no global row and no env key falls back to unconfigured 'shared'.
+   * - no global row and no env key falls back to 'per-user' — Nommable ships
+   *   BYOK-first: every user brings their own key (or Ollama) under
+   *   Settings → AI. The managed/credits path above is untouched, so an
+   *   instance whose operator sets env keys or a coordinator still meters
+   *   credits — switching back from BYOK-first is an operator action, not a
+   *   code change.
    */
   static async getAIMode(): Promise<AIMode> {
     const globalConfig = await this.getGlobalConfig();
@@ -113,7 +118,7 @@ export class AIService {
     }
     return this.getManagedEnvProviders().length > 0 || coordinatorClient.isConfigured()
       ? 'managed'
-      : 'shared';
+      : 'per-user';
   }
 
   /** The single admin-managed, instance-wide AI config (isGlobal = true). */
@@ -176,10 +181,10 @@ export class AIService {
    * resolution never reads it.
    */
   private static readonly ENV_DEFAULT_MODELS: Record<string, string> = {
-    openai: 'gpt-4o-mini',
+    openai: 'gpt-6-luna',
     google: 'gemini-3.8-flash',
-    anthropic: 'claude-3-5-haiku-20241022',
-    openrouter: 'openai/gpt-4o-mini',
+    anthropic: 'claude-haiku-5-5',
+    openrouter: 'openai/gpt-6-luna',
   };
 
   /** The env-key provider a managed/shared fallback should use, if any. */
@@ -603,52 +608,54 @@ export class AIService {
 
     if (options?.type === 'image') {
       if (provider === 'google') {
+        // Imagen 3/4 are shut down at Google — image generation now runs on
+        // the Nano Banana family (verified against ai.google.dev image docs,
+        // 2026-12-11). `gemini-2.5-flash-image` still answers but Google
+        // documents it as legacy, so it stays out of the picker.
         return [
           {
-            id: 'gemini-2.0-flash',
-            name: 'Gemini 2.0 Flash (Multimodal)',
-            description: 'Google Gemini 2.0 - Fast multimodal image generation',
+            id: 'gemini-3.1-flash-image',
+            name: 'Gemini 3.1 Flash Image (Nano Banana 2)',
+            description: 'Fast, cost-efficient image generation — Nano Banana 2 tier',
             isDefault: true,
           },
           {
-            id: 'imagen-3.0-generate-002',
-            name: 'Imagen 3 (High Quality)',
-            description: 'Google Imagen 3 - Highest visual quality (requires Google Cloud billing)',
+            id: 'gemini-nano-banana-3',
+            name: 'Nano Banana 3',
+            description: "Google's latest flagship image model — highest quality, up to 8K",
           },
           {
-            id: 'imagen-3.0-fast-generate-001',
-            name: 'Imagen 3 Fast',
-            description: 'Google Imagen 3 Fast - Lower latency (requires Google Cloud billing)',
+            id: 'gemini-nano-banana-2.1',
+            name: 'Nano Banana 2.1',
+            description: 'Nano Banana 2 — high-quality generation up to 4K',
+          },
+          {
+            id: 'gemini-3.1-flash-lite-image',
+            name: 'Gemini 3.1 Flash Lite Image',
+            description: 'Fastest and cheapest image generation',
+          },
+          {
+            id: 'gemini-3-pro-image',
+            name: 'Gemini 3 Pro Image (Nano Banana Pro)',
+            description: 'Thinking image model for the most complex visual work',
           },
         ];
       }
       if (provider === 'openai') {
+        // gpt-image-1/1-mini/1.5, gpt-image-2.5-sunburst, chatgpt-image-*
+        // and the DALL-E line are all deprecated or shut down (verified
+        // against OpenAI's deprecations page, 2026-12-11).
         return [
           {
-            id: 'gpt-image-1.5',
-            name: 'GPT-Image 1.5',
-            description: 'OpenAI GPT-Image 1.5 - High-quality, photorealistic food photography (recommended)',
+            id: 'gpt-image-2.6-sunburst',
+            name: 'GPT-Image 2.6 Sunburst',
+            description: 'OpenAI flagship image model — detailed, high-quality visuals (recommended)',
             isDefault: true,
           },
           {
-            id: 'gpt-image-2.5-sunburst',
-            name: 'GPT-Image 2.5 Sunburst',
-            description: 'OpenAI GPT-Image 2.5 - Flagship visual quality and lighting',
-          },
-          {
-            id: 'gpt-image-1',
-            name: 'GPT-Image 1',
-            description: 'OpenAI GPT-Image 1 - Fast multimodal image generation',
-          },
-          {
-            id: 'dall-e-3',
-            name: 'DALL-E 3 (Legacy)',
-            description: 'OpenAI DALL-E 3 - Legacy model',
-          },
-          {
-            id: 'dall-e-2',
-            name: 'DALL-E 2 (Legacy)',
-            description: 'OpenAI DALL-E 2 - Legacy model',
+            id: 'gpt-image-2.6-flare',
+            name: 'GPT-Image 2.6 Flare',
+            description: 'Fast image generation for quick iterations',
           },
         ];
       }
@@ -732,13 +739,15 @@ export class AIService {
   }
 
   private static async fetchOpenAIModels(apiKey?: string): Promise<AIModelInfo[]> {
+    // Fallback list for keyless/fetch-failure paths. gpt-4o/4o-mini are
+    // deprecated (shut down 2027-01-14) and the o1 line is retired — the
+    // GPT-6 family is what OpenAI recommends for production (verified
+    // against their deprecations page + changelog, 2026-12-11).
     const defaultModels: AIModelInfo[] = [
-      { id: 'gpt-4o', name: 'GPT-4o', description: 'Flagship omni model - fast and highly capable', isDefault: true },
-      { id: 'gpt-4o-mini', name: 'GPT-4o Mini', description: 'Fast, lightweight and cost-effective' },
-      { id: 'o1', name: 'o1', description: 'Advanced reasoning model for complex tasks' },
-      { id: 'o1-mini', name: 'o1 Mini', description: 'Fast reasoning model' },
-      { id: 'gpt-4-turbo', name: 'GPT-4 Turbo', description: 'High-capability model' },
-      { id: 'gpt-3.5-turbo', name: 'GPT-3.5 Turbo', description: 'Legacy fast model' },
+      { id: 'gpt-6-luna', name: 'GPT-6 Luna', description: 'Fast, lightweight and cost-effective', isDefault: true },
+      { id: 'gpt-6.1-terra', name: 'GPT-6.1 Terra', description: 'Fast and efficient tier for everyday tasks' },
+      { id: 'gpt-6-sol', name: 'GPT-6 Sol', description: 'Balanced capability and speed' },
+      { id: 'gpt-6-astra', name: 'GPT-6 Astra', description: 'Most capable GPT-6 model' },
     ];
 
     if (!apiKey) return defaultModels;
@@ -762,10 +771,10 @@ export class AIService {
         .map((m: any) => ({
           id: m.id,
           name: m.id,
-          isDefault: m.id === 'gpt-4o',
+          isDefault: m.id === 'gpt-6-luna',
         }));
 
-      const priority = ['gpt-4o', 'gpt-4o-mini', 'o1', 'o1-mini', 'gpt-4-turbo', 'gpt-4', 'gpt-3.5-turbo'];
+      const priority = ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-astra'];
       chatModels.sort((a, b) => {
         const aIndex = priority.indexOf(a.id);
         const bIndex = priority.indexOf(b.id);
@@ -783,12 +792,13 @@ export class AIService {
   }
 
   private static async fetchAnthropicModels(apiKey?: string): Promise<AIModelInfo[]> {
+    // Claude 3.x snapshots are retired; the 5.5 family is current (verified
+    // against platform.claude.com model overview, 2026-12-11). Anthropic's
+    // current ids are hyphenated, e.g. `claude-haiku-5-5`.
     const defaultModels: AIModelInfo[] = [
-      { id: 'claude-3-5-sonnet-20241022', name: 'Claude 3.5 Sonnet', description: 'Most intelligent model, balanced speed and reasoning', isDefault: true },
-      { id: 'claude-3-5-haiku-20241022', name: 'Claude 3.5 Haiku', description: 'Fastest, most responsive model' },
-      { id: 'claude-3-opus-20240229', name: 'Claude 3 Opus', description: 'High capability for complex analysis' },
-      { id: 'claude-3-sonnet-20240229', name: 'Claude 3 Sonnet', description: 'Legacy balanced model' },
-      { id: 'claude-3-haiku-20240307', name: 'Claude 3 Haiku', description: 'Legacy fast model' },
+      { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', description: 'Fastest, most responsive model', isDefault: true },
+      { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', description: 'Balanced intelligence and speed' },
+      { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', description: 'Highest capability for complex analysis' },
     ];
 
     if (!apiKey) return defaultModels;
@@ -808,7 +818,7 @@ export class AIService {
           .map((m: any) => ({
             id: m.id,
             name: m.display_name || m.id,
-            isDefault: m.id.includes('claude-3-5-sonnet'),
+            isDefault: m.id === 'claude-haiku-5-5',
           }));
         if (models.length > 0) return models;
       }
@@ -819,11 +829,13 @@ export class AIService {
   }
 
   private static async fetchGoogleModels(apiKey?: string): Promise<AIModelInfo[]> {
+    // Gemini 3.x Flash tier is current (verified against ai.google.dev,
+    // 2026-12-11). gemini-2.5-flash still answers but auto-routes to
+    // gemini-3.5-flash-lite, so the 3.x ids are what users should pick.
     const defaultModels: AIModelInfo[] = [
-      { id: 'gemini-1.5-flash', name: 'Gemini 1.5 Flash', description: 'Recommended - fast, high quality, and cost-efficient', isDefault: true },
-      { id: 'gemini-1.5-pro', name: 'Gemini 1.5 Pro', description: 'Advanced reasoning and complex multimodal understanding' },
-      { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash', description: 'Second-generation multimodal flash model' },
-      { id: 'gemini-1.0-pro', name: 'Gemini 1.0 Pro', description: 'Standard text model' },
+      { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', description: 'Recommended - fast, high quality, and cost-efficient', isDefault: true },
+      { id: 'gemini-3.6-flash', name: 'Gemini 3.6 Flash', description: 'Previous-generation Flash model' },
+      { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash Lite', description: 'Cheapest tier - where legacy 2.5 Flash requests now route' },
     ];
 
     if (!apiKey) return defaultModels;
@@ -843,13 +855,13 @@ export class AIService {
               id,
               name: m.displayName || id,
               description: m.description,
-              isDefault: id === 'gemini-1.5-flash',
+              isDefault: id === 'gemini-3.8-flash',
             };
           })
           .filter((m: any) => !m.id.includes('embedding') && !m.id.includes('aqa'));
 
         if (models.length > 0) {
-          const priority = ['gemini-1.5-flash', 'gemini-1.5-pro', 'gemini-2.0-flash', 'gemini-1.0-pro'];
+          const priority = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
           models.sort((a: any, b: any) => {
             const aIdx = priority.indexOf(a.id);
             const bIdx = priority.indexOf(b.id);
@@ -920,23 +932,23 @@ export class AIService {
     const defaultModels: AIModelInfo[] = [
       {
         id: OPENROUTER_DEFAULT_TEXT_MODEL,
-        name: 'GPT-4o Mini (via OpenRouter)',
-        description: 'Fast, affordable, vision-capable — recommended default',
+        name: 'GPT-6 Luna (via OpenRouter)',
+        description: 'Fast, affordable — recommended default',
         isDefault: true,
       },
       {
-        id: 'openai/gpt-4o',
-        name: 'GPT-4o (via OpenRouter)',
-        description: 'Flagship omni model, vision-capable',
+        id: 'openai/gpt-6-sol',
+        name: 'GPT-6 Sol (via OpenRouter)',
+        description: 'Flagship tier, strongest reasoning',
       },
       {
-        id: 'google/gemini-2.5-flash',
-        name: 'Gemini 2.5 Flash (via OpenRouter)',
+        id: 'google/gemini-3.8-flash',
+        name: 'Gemini 3.8 Flash (via OpenRouter)',
         description: 'Fast multimodal model, vision-capable',
       },
       {
-        id: 'anthropic/claude-sonnet-4',
-        name: 'Claude Sonnet 4 (via OpenRouter)',
+        id: 'anthropic/claude-sonnet-5.5',
+        name: 'Claude Sonnet 5.5 (via OpenRouter)',
         description: 'Strong reasoning, vision-capable',
       },
     ];

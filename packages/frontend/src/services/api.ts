@@ -125,6 +125,7 @@ export interface SetupCompletePayload {
   };
   ai: {
     enabled: boolean;
+    mode?: 'byok' | 'managed';
     geminiApiKey?: string;
     imageProvider?: 'google' | 'none';
     imageModel?: string;
