@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: files
 name: Nommable
-version: "1.3.0"
+version: "1.4.0"
 tagline: Self-hosted recipe manager, meal planner, pantry tracker & smart kitchen assistant
 description: >-
   Nommable is a self-hosted recipe management and kitchen organization platform built to run in a
@@ -27,8 +27,8 @@ description: >-
 
   - Granular Household Sharing: Choose Shared Library mode (with optional recipe creator attribution) or Per-User Private Library mode during the first-run setup wizard (/setup).
 
-  - Optional BYOK AI: Bring your own API key (Google Gemini, OpenAI, Anthropic, or local Ollama) for recipe generation, ingredient substitutions, and AI food photography.
-releaseNotes: ""
+  - Optional BYOK AI: Bring your own API key (Google Gemini, OpenAI, Anthropic, OpenRouter, or local Ollama) for recipe generation, ingredient substitutions, and AI food photography.
+releaseNotes: "BYOK-first AI: bring your own OpenAI, Anthropic, Google AI, or OpenRouter key, or run free local models with Ollama. Refreshed model lists across all providers."
 
 developer: Nommable
 website: https://github.com/mortegaux/nommable
