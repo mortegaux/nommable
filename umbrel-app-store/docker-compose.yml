@@ -7,7 +7,7 @@ services:
       APP_PORT: 3001
 
   web:
-    image: ghcr.io/mortegaux/nommable:v1.3.0@sha256:fbd787081c7196bf9e5126995fa64b2f9ed0a6cdf44ae87de35d80d38deca7ac
+    image: ghcr.io/mortegaux/nommable:v1.4.0@sha256:951bb6fb426422f811e1a1aee1161cdc0ba2d06a09c084351de9f6ab18e7403a
     restart: on-failure
     stop_grace_period: 1m
     environment:
