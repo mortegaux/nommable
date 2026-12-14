@@ -115,7 +115,8 @@ export function SystemStatusPage() {
 
         {update.updateAvailable && update.releaseUrl && (
           <p className="text-xs text-muted-foreground">
-            To update, pull the new image in Portainer and redeploy — see{' '}
+            A new version is available. Update your deployment to the new image, or follow your
+            platform’s update instructions. See the{' '}
             <a
               href={update.releaseUrl}
               target="_blank"
@@ -124,7 +125,7 @@ export function SystemStatusPage() {
             >
               {update.version} release notes
             </a>
-            .
+            for details.
           </p>
         )}
 
