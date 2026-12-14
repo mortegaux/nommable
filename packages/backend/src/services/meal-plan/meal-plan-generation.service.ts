@@ -48,7 +48,7 @@ export class MealPlanGenerationService {
             ? AI_OUT_OF_CREDITS_CODE
             : 'AI_NOT_CONFIGURED';
       const err = new AppError(status, message);
-      (err as any).code = code;
+      err.code = code;
       throw err;
     }
     const provider = resolution.provider;
@@ -124,7 +124,7 @@ export class MealPlanGenerationService {
 
         mealSuggestions.push(suggestion);
         console.log('[MealPlanGeneration] Suggestion generated successfully');
-      } catch (error: any) {
+      } catch (error) {
         logger.error({ err: error }, '[MealPlanGeneration] Error generating meal suggestion');
         throw error;
       }

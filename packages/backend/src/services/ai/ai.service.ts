@@ -65,22 +65,90 @@ export type AIProviderResolution =
 export const AI_PROVIDER_ERROR_CODE = 'AI_PROVIDER_ERROR';
 
 /**
+ * Shape of the error objects thrown by AI provider SDKs / axios (HTTP errors
+ * carry `response.data`, plain Errors carry `message`). Used to narrow
+ * `unknown` catch values without `any`.
+ */
+interface ProviderErrorShape {
+  response?: {
+    data?: {
+      error?: { message?: unknown };
+      message?: unknown;
+    };
+  };
+  message?: unknown;
+}
+
+/** Best-effort human-readable message from an unknown thrown value. */
+function errMessage(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  if (typeof e === 'string') return e;
+  const shaped = e as ProviderErrorShape | null | undefined;
+  const candidates = [
+    shaped?.response?.data?.error?.message,
+    shaped?.response?.data?.message,
+    shaped?.message,
+  ];
+  const found = candidates.find((c): c is string => typeof c === 'string' && c.length > 0);
+  return typeof found === 'string' ? found : '';
+}
+
+/** Minimal shapes for external model-catalog payloads parsed in this file. */
+interface OpenAIModelEntry {
+  id: string;
+}
+
+interface AnthropicModelEntry {
+  id: string;
+  display_name?: string;
+}
+
+interface GoogleModelEntry {
+  name: string;
+  displayName?: string;
+  description?: string;
+  supportedGenerationMethods?: string[];
+}
+
+interface OllamaModelEntry {
+  name: string;
+  size?: number;
+}
+
+interface OpenRouterModelEntry {
+  id?: string;
+  name?: string;
+  description?: string;
+  architecture?: { output_modalities?: unknown; input_modalities?: unknown };
+}
+
+interface OpenRouterImageModelEntry {
+  id?: string;
+  name?: string;
+  description?: string;
+}
+
+/**
  * Convert an error thrown by an AI provider call into a 502 AppError that
  * carries the provider's own message — so the user sees "Incorrect API key
  * provided" or "model not found" instead of a generic 500. AppErrors (our
  * own operational errors) pass through untouched.
  */
-export function providerError(error: any): AppError {
+export function providerError(error: unknown): AppError {
   if (error instanceof AppError) return error;
+  const shaped = error as ProviderErrorShape | null | undefined;
+  const candidates = [
+    shaped?.response?.data?.error?.message,
+    shaped?.response?.data?.message,
+    shaped?.message,
+  ];
   const providerMessage =
-    error?.response?.data?.error?.message ||
-    error?.response?.data?.message ||
-    (typeof error?.message === 'string' && error.message ? error.message : '') ||
+    candidates.find((c): c is string => typeof c === 'string' && c.length > 0) ??
     'Unknown provider error';
   const trimmed =
     providerMessage.length > 300 ? `${providerMessage.slice(0, 300)}…` : providerMessage;
   const err = new AppError(502, `AI provider error: ${trimmed}`);
-  (err as any).code = AI_PROVIDER_ERROR_CODE;
+  err.code = AI_PROVIDER_ERROR_CODE;
   return err;
 }
 
@@ -450,7 +518,7 @@ export class AIService {
     if (aiConfig.baseUrl) {
       try {
         await assertSafeAiBaseUrl(aiConfig.baseUrl);
-      } catch (err: any) {
+      } catch (err) {
         logger.warn(
           { err, configId: aiConfig.id, userId: aiConfig.userId },
           'Stored AI base URL rejected by SSRF policy; provider unavailable'
@@ -541,10 +609,10 @@ export class AIService {
 
         try {
           return await provider.testConnection();
-        } catch (error: any) {
+        } catch (error) {
           return {
             success: false,
-            message: error.message || 'Failed to test connection',
+            message: errMessage(error) || 'Failed to test connection',
           };
         }
       }
@@ -563,17 +631,17 @@ export class AIService {
 
       try {
         return await provider.testConnection();
-      } catch (error: any) {
+      } catch (error) {
         return {
           success: false,
-          message: error.message || 'Failed to test connection',
+          message: errMessage(error) || 'Failed to test connection',
         };
       }
-    } catch (err: any) {
+    } catch (err) {
       logger.error({ err }, 'AIService.testConnection top-level error');
       return {
         success: false,
-        message: err.message || 'Failed to test AI connection',
+        message: errMessage(err) || 'Failed to test AI connection',
       };
     }
   }
@@ -697,8 +765,8 @@ export class AIService {
     if (userSuppliedBaseUrl) {
       try {
         await assertSafeAiBaseUrl(userSuppliedBaseUrl);
-      } catch (err: any) {
-        throw new AppError(400, err?.message || 'Invalid AI base URL');
+      } catch (err) {
+        throw new AppError(400, errMessage(err) || 'Invalid AI base URL');
       }
     }
 
@@ -754,11 +822,17 @@ export class AIService {
 
     try {
       const client = new OpenAI({ apiKey });
-      const response: any = await client.models.list();
-      const rawList: any[] = Array.isArray(response?.data) ? response.data : [];
+      const response = await client.models.list();
+      const rawData: unknown = (response as { data?: unknown })?.data;
+      const rawList: OpenAIModelEntry[] = Array.isArray(rawData)
+        ? rawData.filter(
+            (m): m is OpenAIModelEntry =>
+              typeof m === 'object' && m !== null && typeof (m as { id?: unknown }).id === 'string'
+          )
+        : [];
       const chatModels: AIModelInfo[] = rawList
-        .filter((m: any) => {
-          const id = (m?.id || '').toLowerCase();
+        .filter((m) => {
+          const id = m.id.toLowerCase();
           return (
             (id.startsWith('gpt-') || id.startsWith('o1') || id.startsWith('o3') || id.startsWith('chatgpt-')) &&
             !id.includes('instruct') &&
@@ -768,7 +842,7 @@ export class AIService {
             !id.includes('tts')
           );
         })
-        .map((m: any) => ({
+        .map((m) => ({
           id: m.id,
           name: m.id,
           isDefault: m.id === 'gpt-6-luna',
@@ -786,7 +860,7 @@ export class AIService {
 
       return chatModels.length > 0 ? chatModels : defaultModels;
     } catch (err) {
-      console.warn('Failed to fetch live OpenAI models, returning defaults:', (err as any)?.message);
+      console.warn('Failed to fetch live OpenAI models, returning defaults:', err instanceof Error ? err.message : err);
       return defaultModels;
     }
   }
@@ -812,10 +886,11 @@ export class AIService {
         timeout: 8000,
       });
 
-      if (response.data?.data && Array.isArray(response.data.data)) {
-        const models = response.data.data
-          .filter((m: any) => m.id.startsWith('claude-'))
-          .map((m: any) => ({
+      const data = response.data?.data;
+      if (data && Array.isArray(data)) {
+        const models = (data as AnthropicModelEntry[])
+          .filter((m) => m.id.startsWith('claude-'))
+          .map((m) => ({
             id: m.id,
             name: m.display_name || m.id,
             isDefault: m.id === 'claude-haiku-5-5',
@@ -823,7 +898,7 @@ export class AIService {
         if (models.length > 0) return models;
       }
     } catch (err) {
-      console.warn('Failed to fetch live Anthropic models, returning defaults:', (err as any)?.message);
+      console.warn('Failed to fetch live Anthropic models, returning defaults:', err instanceof Error ? err.message : err);
     }
     return defaultModels;
   }
@@ -846,10 +921,11 @@ export class AIService {
         { timeout: 8000 }
       );
 
-      if (response.data?.models && Array.isArray(response.data.models)) {
-        const models = response.data.models
-          .filter((m: any) => m.supportedGenerationMethods?.includes('generateContent'))
-          .map((m: any) => {
+      const modelsList = response.data?.models;
+      if (modelsList && Array.isArray(modelsList)) {
+        const models = (modelsList as GoogleModelEntry[])
+          .filter((m) => m.supportedGenerationMethods?.includes('generateContent'))
+          .map((m) => {
             const id = m.name.replace(/^models\//, '');
             return {
               id,
@@ -858,11 +934,11 @@ export class AIService {
               isDefault: id === 'gemini-3.8-flash',
             };
           })
-          .filter((m: any) => !m.id.includes('embedding') && !m.id.includes('aqa'));
+          .filter((m) => !m.id.includes('embedding') && !m.id.includes('aqa'));
 
         if (models.length > 0) {
           const priority = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
-          models.sort((a: any, b: any) => {
+          models.sort((a, b) => {
             const aIdx = priority.indexOf(a.id);
             const bIdx = priority.indexOf(b.id);
             if (aIdx !== -1 && bIdx !== -1) return aIdx - bIdx;
@@ -874,7 +950,7 @@ export class AIService {
         }
       }
     } catch (err) {
-      console.warn('Failed to fetch live Google models, returning defaults:', (err as any)?.message);
+      console.warn('Failed to fetch live Google models, returning defaults:', err instanceof Error ? err.message : err);
     }
     return defaultModels;
   }
@@ -893,8 +969,9 @@ export class AIService {
       // maxRedirects: 0 (issue #125): /api/tags never legitimately
       // redirects; don't let a base URL bounce this request internally.
       const response = await axios.get(`${baseUrl}/api/tags`, { timeout: 5000, maxRedirects: 0 });
-      if (response.data?.models && Array.isArray(response.data.models)) {
-        const models = response.data.models.map((m: any) => {
+      const modelsList = response.data?.models;
+      if (modelsList && Array.isArray(modelsList)) {
+        const models = (modelsList as OllamaModelEntry[]).map((m) => {
           const sizeGB = m.size ? ` (${(m.size / (1024 * 1024 * 1024)).toFixed(1)} GB)` : '';
           return {
             id: m.name,
@@ -906,7 +983,7 @@ export class AIService {
         if (models.length > 0) return models;
       }
     } catch (err) {
-      console.warn(`Failed to reach Ollama at ${baseUrl}, returning defaults:`, (err as any)?.message);
+      console.warn(`Failed to reach Ollama at ${baseUrl}, returning defaults:`, err instanceof Error ? err.message : err);
     }
     return defaultModels;
   }
@@ -961,22 +1038,25 @@ export class AIService {
         timeout: 10000,
       });
 
-      const rawList: any[] = Array.isArray(response.data?.data) ? response.data.data : [];
+      const rawData: unknown = response.data?.data;
+      const rawList = (Array.isArray(rawData) ? rawData : []).filter(
+        (m): m is OpenRouterModelEntry => typeof m === 'object' && m !== null
+      );
       const models: AIModelInfo[] = rawList
-        .filter((m: any) => {
-          const out = m?.architecture?.output_modalities;
+        .filter((m) => {
+          const out = m.architecture?.output_modalities;
           // Keep text-output models; entries without architecture info are kept
           // (older catalog entries) rather than dropped.
           return !Array.isArray(out) || out.includes('text');
         })
-        .map((m: any) => {
-          const id = String(m?.id || '');
-          const input = m?.architecture?.input_modalities;
+        .map((m) => {
+          const id = String(m.id || '');
+          const input = m.architecture?.input_modalities;
           const vision = Array.isArray(input) && input.includes('image');
-          const desc = typeof m?.description === 'string' ? m.description.slice(0, 140) : '';
+          const desc = typeof m.description === 'string' ? m.description.slice(0, 140) : '';
           return {
             id,
-            name: (typeof m?.name === 'string' && m.name) || id,
+            name: (typeof m.name === 'string' && m.name) || id,
             description: `${vision ? '[Vision] ' : ''}${desc}`.trim(),
             isDefault: id === OPENROUTER_DEFAULT_TEXT_MODEL,
           };
@@ -996,7 +1076,7 @@ export class AIService {
         return models;
       }
     } catch (err) {
-      console.warn('Failed to fetch live OpenRouter models, returning defaults:', (err as any)?.message);
+      console.warn('Failed to fetch live OpenRouter models, returning defaults:', err instanceof Error ? err.message : err);
     }
     return defaultModels;
   }
@@ -1035,18 +1115,22 @@ export class AIService {
         timeout: 10000,
       });
 
-      const rawList: any[] = Array.isArray(response.data?.data)
-        ? response.data.data
-        : Array.isArray(response.data)
-        ? response.data
-        : [];
+      const payload = response.data;
+      const rawSource: unknown = Array.isArray(payload?.data)
+        ? payload.data
+        : Array.isArray(payload)
+          ? payload
+          : [];
+      const rawList = (Array.isArray(rawSource) ? rawSource : []).filter(
+        (m): m is OpenRouterImageModelEntry => typeof m === 'object' && m !== null
+      );
       const models: AIModelInfo[] = rawList
-        .map((m: any) => {
-          const id = String(m?.id || '');
-          const desc = typeof m?.description === 'string' ? m.description.slice(0, 140) : '';
+        .map((m) => {
+          const id = String(m.id || '');
+          const desc = typeof m.description === 'string' ? m.description.slice(0, 140) : '';
           return {
             id,
-            name: (typeof m?.name === 'string' && m.name) || id,
+            name: (typeof m.name === 'string' && m.name) || id,
             description: desc,
             isDefault: id === OPENROUTER_DEFAULT_IMAGE_MODEL,
           };
@@ -1063,7 +1147,7 @@ export class AIService {
         return models;
       }
     } catch (err) {
-      console.warn('Failed to fetch live OpenRouter image models, returning defaults:', (err as any)?.message);
+      console.warn('Failed to fetch live OpenRouter image models, returning defaults:', err instanceof Error ? err.message : err);
     }
     return defaultModels;
   }
@@ -1164,7 +1248,7 @@ export class AIService {
     }
 
     const notConfigured = new AppError(400, 'AI provider not configured');
-    (notConfigured as any).code = 'AI_NOT_CONFIGURED';
+    notConfigured.code = 'AI_NOT_CONFIGURED';
     throw notConfigured;
   }
 
@@ -1205,7 +1289,7 @@ export class AIService {
     customPrompt?: string;
     model?: string;
     userId?: string;
-  }): Promise<{ imageUrl: string; recipe?: any }> {
+  }): Promise<{ imageUrl: string; recipe?: Recipe }> {
     let recipeRecord: Recipe | null = null;
     if (options.recipeId) {
       const { SystemSettingsService } = await import('../settings/system-settings.service');
@@ -1286,10 +1370,10 @@ export class AIService {
           return extracted;
         }
       }
-    } catch (aiErr: any) {
+    } catch (aiErr) {
       console.warn(
         'AI recipe text extraction failed, falling back to heuristic parser:',
-        aiErr?.message || aiErr
+        aiErr instanceof Error && aiErr.message ? aiErr.message : aiErr
       );
     }
 
