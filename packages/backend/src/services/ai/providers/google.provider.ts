@@ -9,6 +9,16 @@ import {
   MealPlanSuggestion,
   ImageInput,
 } from '../types';
+import { ProviderErrorShape, errMessage, httpStatus } from '../provider-error';
+
+/**
+ * Request parts accepted by the Gemini generateContent endpoint: either a
+ * text chunk or an inline (base64) image. Replaces the previous `any[]`
+ * typing (issue #149 burn-down).
+ */
+type GeminiPart =
+  | { text: string }
+  | { inline_data: { mime_type: string; data: string } };
 
 export class GoogleProvider implements IAIProvider {
   private apiKey: string;
@@ -44,7 +54,7 @@ export class GoogleProvider implements IAIProvider {
     return this.model.replace(/^models\//, '').trim() || 'gemini-1.5-flash';
   }
 
-  private async generate(parts: Array<any>): Promise<string> {
+  private async generate(parts: GeminiPart[]): Promise<string> {
     // Managed mode only: if the resolved model has disappeared between
     // resolution and request time, Google answers 404 for that model id.
     // Walk down the Flash chain instead of hard-failing the query; the
@@ -80,13 +90,14 @@ export class GoogleProvider implements IAIProvider {
           throw new Error(err);
         }
 
-        const text = candidate.content?.parts?.map((p: any) => p.text).filter(Boolean).join('');
+        const responseParts = candidate.content?.parts as Array<{ text?: string }> | undefined;
+        const text = responseParts?.map((p) => p.text).filter(Boolean).join('');
         if (!text) {
           throw new Error('Empty response from Google AI');
         }
 
         return text;
-      } catch (error: any) {
+      } catch (error) {
         lastError = error;
         const nextIndex = attempts.indexOf(model) + 1;
         const next = attempts[nextIndex];
@@ -94,7 +105,7 @@ export class GoogleProvider implements IAIProvider {
         // retired (Google returns 404 for shut-down models). Other statuses
         // (403 key/permission, 429 quota, 5xx) are not model problems and
         // must surface immediately, never trigger a model change.
-        if (this.managedFallbackChain.length > 0 && error?.response?.status === 404 && next) {
+        if (this.managedFallbackChain.length > 0 && httpStatus(error) === 404 && next) {
           console.warn(
             `Google AI model "${model}" is no longer available, falling back to "${next}"`
           );
@@ -126,7 +137,8 @@ export class GoogleProvider implements IAIProvider {
       );
 
       const candidate = response.data?.candidates?.[0];
-      const text = candidate?.content?.parts?.map((p: any) => p.text).filter(Boolean).join('');
+      const responseParts = candidate?.content?.parts as Array<{ text?: string }> | undefined;
+      const text = responseParts?.map((p) => p.text).filter(Boolean).join('');
 
       if (text) {
         return {
@@ -139,11 +151,13 @@ export class GoogleProvider implements IAIProvider {
         success: false,
         message: 'Unexpected response from Google AI',
       };
-    } catch (error: any) {
-      logger.error({ err: error, response: error.response?.data }, 'Google AI test error');
+    } catch (error) {
+      const shaped = error as ProviderErrorShape | null | undefined;
+      logger.error({ err: error, response: shaped?.response?.data }, 'Google AI test error');
 
-      const googleError = error.response?.data?.error?.message;
-      const status = error.response?.status;
+      const rawGoogleError = shaped?.response?.data?.error?.message;
+      const googleError = typeof rawGoogleError === 'string' ? rawGoogleError : undefined;
+      const status = httpStatus(error);
 
       if (status === 400 && (googleError?.includes('API_KEY_INVALID') || googleError?.includes('API key'))) {
         return {
@@ -175,7 +189,7 @@ export class GoogleProvider implements IAIProvider {
 
       return {
         success: false,
-        message: googleError ? `Google AI error: ${googleError}` : `Error: ${error.message || 'Failed to connect to Google AI'}`,
+        message: googleError ? `Google AI error: ${googleError}` : `Error: ${errMessage(error) || 'Failed to connect to Google AI'}`,
       };
     }
   }
@@ -198,7 +212,7 @@ export class GoogleProvider implements IAIProvider {
     return JSON.parse(jsonText);
   }
 
-  async enhanceRecipe(recipe: any, enhancementType: string): Promise<string> {
+  async enhanceRecipe(recipe: unknown, enhancementType: string): Promise<string> {
     const { systemPrompt, userPrompt } = buildEnhancePrompts(recipe, enhancementType);
     return await this.generate([
       { text: `${systemPrompt}\n\n${userPrompt}` },
@@ -258,7 +272,7 @@ Return ONLY a JSON object with: title, description, servings, prepTime (minutes)
 
 If the recipe spans multiple images, combine all information into one complete recipe.`;
 
-    const parts: Array<any> = [{ text: prompt }];
+    const parts: GeminiPart[] = [{ text: prompt }];
 
     for (const image of images) {
       const base64Data = (image.data instanceof Buffer
@@ -316,7 +330,7 @@ ${rawText}`;
       ? image.data.toString('base64')
       : image.data) as string;
 
-    const parts: Array<any> = [
+    const parts: GeminiPart[] = [
       { text: prompt },
       {
         inline_data: {
@@ -346,7 +360,7 @@ Only include edible food/drink items — ignore shelves, containers, equipment, 
 
 Return ONLY a JSON object with an "items" array.`;
 
-    const parts: Array<any> = [{ text: prompt }];
+    const parts: GeminiPart[] = [{ text: prompt }];
     for (const image of images) {
       const base64Data = (image.data instanceof Buffer
         ? image.data.toString('base64')
@@ -391,7 +405,7 @@ Return ONLY a JSON object with an "items" array.`;
   async generateImage(prompt: string, modelOverride?: string): Promise<{ buffer: Buffer; mimeType: string }> {
     const cleanOverride = modelOverride ? modelOverride.replace(/^models\//, '').trim() : '';
 
-    let lastError: any = null;
+    let lastError: unknown = null;
 
     // Strategy 1: Gemini multimodal generateContent with responseModalities: ["TEXT", "IMAGE"]
     const tryGemini = async (model: string): Promise<{ buffer: Buffer; mimeType: string } | null> => {
@@ -425,9 +439,9 @@ Return ONLY a JSON object with an "items" array.`;
             };
           }
         }
-      } catch (err: any) {
+      } catch (err) {
         lastError = err;
-        console.warn(`Google Gemini image generation failed with model ${model}:`, err.response?.data || err.message);
+        console.warn(`Google Gemini image generation failed with model ${model}:`, (err as ProviderErrorShape)?.response?.data || errMessage(err));
       }
       return null;
     };
@@ -469,9 +483,9 @@ Return ONLY a JSON object with an "items" array.`;
             mimeType,
           };
         }
-      } catch (err: any) {
+      } catch (err) {
         lastError = err;
-        console.warn(`Google OpenAI-compatible image endpoint failed with model ${model}:`, err.response?.data || err.message);
+        console.warn(`Google OpenAI-compatible image endpoint failed with model ${model}:`, (err as ProviderErrorShape)?.response?.data || errMessage(err));
       }
       return null;
     };
@@ -503,9 +517,9 @@ Return ONLY a JSON object with an "items" array.`;
             mimeType: prediction.mimeType || 'image/jpeg',
           };
         }
-      } catch (err: any) {
+      } catch (err) {
         lastError = err;
-        console.warn(`Google Imagen predict endpoint failed with model ${model}:`, err.response?.data || err.message);
+        console.warn(`Google Imagen predict endpoint failed with model ${model}:`, (err as ProviderErrorShape)?.response?.data || errMessage(err));
       }
       return null;
     };
@@ -564,11 +578,13 @@ Return ONLY a JSON object with an "items" array.`;
       }
     }
 
+    const shaped = lastError as ProviderErrorShape | null | undefined;
+    const nestedMessage = shaped?.response?.data?.error?.message;
     const rawMessage =
-      lastError?.response?.data?.error?.message ||
-      lastError?.message ||
+      (typeof nestedMessage === 'string' && nestedMessage.length > 0 ? nestedMessage : '') ||
+      (typeof shaped?.message === 'string' && shaped.message.length > 0 ? shaped.message : '') ||
       '';
-    const status = lastError?.response?.status;
+    const status = httpStatus(lastError);
 
     if (
       status === 404 ||

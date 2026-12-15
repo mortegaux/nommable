@@ -25,6 +25,7 @@ import {
   OPENROUTER_DEFAULT_IMAGE_MODEL,
 } from './providers/openrouter.provider';
 import { IAIProvider } from './types';
+import { ProviderErrorShape, errMessage } from './provider-error';
 import {
   managedGoogleFlashChain,
   managedGoogleFlashImageChain,
@@ -64,34 +65,6 @@ export type AIProviderResolution =
  */
 export const AI_PROVIDER_ERROR_CODE = 'AI_PROVIDER_ERROR';
 
-/**
- * Shape of the error objects thrown by AI provider SDKs / axios (HTTP errors
- * carry `response.data`, plain Errors carry `message`). Used to narrow
- * `unknown` catch values without `any`.
- */
-interface ProviderErrorShape {
-  response?: {
-    data?: {
-      error?: { message?: unknown };
-      message?: unknown;
-    };
-  };
-  message?: unknown;
-}
-
-/** Best-effort human-readable message from an unknown thrown value. */
-function errMessage(e: unknown): string {
-  if (e instanceof Error) return e.message;
-  if (typeof e === 'string') return e;
-  const shaped = e as ProviderErrorShape | null | undefined;
-  const candidates = [
-    shaped?.response?.data?.error?.message,
-    shaped?.response?.data?.message,
-    shaped?.message,
-  ];
-  const found = candidates.find((c): c is string => typeof c === 'string' && c.length > 0);
-  return typeof found === 'string' ? found : '';
-}
 
 /** Minimal shapes for external model-catalog payloads parsed in this file. */
 interface OpenAIModelEntry {
