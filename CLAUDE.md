@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Nommable is a self-hosted recipe management system with optional multi-provider AI features (OpenAI, Anthropic, Google AI, Ollama). TypeScript monorepo with three npm workspace packages: `@nommable/shared`, `@nommable/backend`, `@nommable/frontend`.
+Nommable is a self-hosted recipe management system with optional multi-provider AI features. TypeScript monorepo with three npm workspace packages: `@nommable/shared`, `@nommable/backend`, `@nommable/frontend`. AI providers: OpenAI, Anthropic, Google AI, OpenRouter, Ollama (BYOK), plus a hosted "Coordinator" gateway used for managed instances (credits + proxied chat).
 
 ## Common Commands
 
@@ -14,8 +14,14 @@ npm run dev                # Run backend + frontend concurrently
 npm run dev:backend        # Backend dev server on :3001 (tsx watch)
 npm run dev:frontend       # Frontend dev server on :5173 (Vite)
 npm run build              # Build all packages (shared must build first)
-npm run lint               # ESLint across all packages
+npm run build:shared       # Build only @nommable/shared
+npm run lint               # ESLint 9 flat config (eslint.config.mjs)
 npm run format             # Prettier across all packages
+npm test                   # All workspaces (backend: jest --runInBand, frontend: vitest)
+
+# Tests (per package)
+npm run test -w packages/backend    # Jest + supertest
+npm run test -w packages/frontend   # Vitest + Testing Library
 
 # Database
 npm run migration:generate -w packages/backend -- -n Name
@@ -28,49 +34,72 @@ docker-compose up -d       # Single-container stack (Express + SQLite + bundled 
 
 ## Architecture
 
-**Monorepo layout:** `packages/shared` (types) → `packages/backend` (Express API) → `packages/frontend` (React SPA). Shared types must be built before backend or frontend.
+**Monorepo layout:** `packages/shared` (types) → `packages/backend` (Express API) → `packages/frontend` (React SPA). Shared types must be built before backend or frontend typecheck.
 
 ### Backend (`packages/backend`)
 
 Express.js + TypeORM + SQLite (`better-sqlite3`, WAL mode) + Better Auth. Layered architecture:
 
-- **Routes** (`src/api/routes/`) define endpoints and wire middleware
+- **Routes** (`src/api/routes/`) define endpoints and wire middleware; `routes/index.ts` mounts all routers under `/api`
 - **Controllers** (`src/api/controllers/`) are thin request handlers that delegate to services
-- **Services** (`src/services/`) contain all business logic
+- **Services** (`src/services/`) contain all business logic, organized by domain (`ai`, `recipe`, `meal-plan`, `pantry`, `shopping-list`, `webhook`, `coordinator`, `auth`, `backup`, `scraper`, `settings`, ...)
 - **Entities** (`src/db/entities/`) are TypeORM models mapping to SQLite tables
-- **Auth** (`src/lib/auth.ts`) configures Better Auth (session cookies + Bearer token plugin) backed by the same SQLite database
-- **Middleware** (`src/api/middleware/`) handles auth (Better Auth session/Bearer verification), validation (Zod), file upload (Multer), error handling
+- **Auth** (`src/lib/auth.ts`) configures Better Auth; `src/api/middleware/auth.ts` verifies Better Auth sessions, `Authorization: Bearer` session tokens, and personal API tokens (`nom_` prefix)
+- **Middleware** (`src/api/middleware/`): auth, validation (Zod), file upload (Multer), backup-upload, branding-upload, role checks, error handling
 
-**AI service pattern:** `IAIProvider` interface in `src/services/ai/types.ts` with provider implementations in `src/services/ai/providers/`. `AIService.createProvider()` is a factory that caches provider instances per user. Per-user AI config stored in `AIConfig` entity.
+**AI service pattern:** `IAIProvider` interface in `src/services/ai/types.ts`. Implementations in `src/services/ai/providers/`: openai, anthropic, google, openrouter (extends OpenAI), ollama, plus `coordinator.provider.ts` which proxies every text call through the external Coordinator gateway (image methods unsupported there). `AIService` (`src/services/ai/ai.service.ts`) is a static class acting as factory + resolver:
+
+- Three modes via `getAIMode()`: `shared` (single global `AIConfig` row), `per-user` (BYOK — each user's own key; the default), `managed` (no global row: user key → Coordinator → instance env key)
+- `createProvider()` decrypts the stored key (AES-256-GCM), fails closed on an SSRF check of any stored `baseUrl`, and constructs the provider. Instances cached per user in `providerCache`; model lists cached 1h in `modelCache`. Call `AIService.clearCache(userId?)` when AI config changes
+- Per-user and global AI config share the `AIConfig` entity/table (`isGlobal` discriminates; `ai_mode` only meaningful on the global row; separate `image_model` / `image_api_key`)
 
 **Key details:**
+
 - Single SQLite database (`DB_PATH`, defaults to `/data/nommable.db` in Docker when `/data` exists, else `./nommable.db`) with WAL mode and `foreign_keys = ON`
-- TypeORM `synchronize: false` (schema is built/upgraded by the `InitialSchema1788000000000` migration on startup, `migrationsRun: true`)
-- Admin account is created via the first-run onboarding wizard (`GET /api/setup/status`, `POST /api/setup/complete`) — there is no auto-seeded admin unless `SEED_ADMIN_ON_BOOT=true`, in which case the admin is seeded from `ADMIN_USERNAME` / `ADMIN_PASSWORD`
-- Swagger docs at `/api/docs`
+- TypeORM `synchronize: false` (schema is built/upgraded by migrations on startup, `migrationsRun: true`). Migrations are **frozen history** — never edit an applied migration, add a new one. They are exempt from `no-useless-escape` linting because db-upgrade fixtures replay them over old baselines
+- Admin account is created via the first-run onboarding wizard (`GET /api/setup/status`, `POST /api/setup/complete`) — no auto-seeded admin unless `SEED_ADMIN_ON_BOOT=true`
+- Swagger docs at `/api/docs`, gated by `config.swagger.enabled`
 - All queries enforce user ownership via `userId` field (or respect shared library toggles in `SystemSettingsService`)
+
+### Subsystems beyond the core CRUD
+
+- **Credits / billing** (`features/billing`, `services/coordinator/`): `User.creditsRemaining` (default 10) meters AI usage on managed instances. With a Coordinator configured (`COORDINATOR_URL` / `COORDINATOR_API_KEY`), chat and billing (plans, checkout, portal, ledger) proxy to the external service via `CoordinatorClient`; without it, `AIService.consumeManagedCredit()` decrements the local counter. Routes: `/api/billing`
+- **API tokens** (`services/auth/api-token.service.ts`): personal access tokens (`nom_` + 32 hex bytes), only SHA-256 hashes stored, optional expiry, soft revoke. Verified at the top of `authMiddleware`; iCal feed routes also accept `?token=nom_...` (`feedAuthMiddleware`). Routes: `/api/tokens`
+- **Webhooks** (`services/webhook/`): users register endpoints with subscribed events (`WEBHOOK_EVENTS`: recipe.created, meal_plan.*, shopping_list.*, pantry.low_stock, batch_cook.*); payloads HMAC-SHA256 signed (`X-Nommable-Signature`), secrets encrypted at rest; SSRF-guarded delivery with opt-in `WEBHOOK_ALLOW_PRIVATE_NETWORKS` for LAN targets; 3 attempts; delivery history pruned to 50 per webhook. Routes: `/api/webhooks`
+- **Recipe share links** (`services/recipe/recipe-share.service.ts`): public read-only links with 256-bit tokens, optional `maxAccesses` view limit (race-safe conditional UPDATE) and expiration, soft revoke. Guest view `GET /api/recipes/share/:token` is registered **before** `authMiddleware` and returns a whitelisted `PublicRecipeView` (never userId, notes, tags, or internal ids); all failure modes return the same 404. Owner endpoints live in `recipe.routes.ts` — there is no recipe-share.routes.ts
+- **Import review** (`services/recipe/import-confidence.service.ts`): URL/text/image captures are scored 0–1; missing title/instructions/ingredients or score < 0.7 ⇒ `importStatus = review_required` with a persisted confidence report and `sourceSnapshot` for side-by-side review. Captures that fail outright land in the `failed_imports` retry queue. Routes under `/api/recipes`: `/import`, `/check-duplicate`, `/review-queue`, `/:id/confirm-import`, `/:id/repair`, `/failed-imports*`
 
 ### Frontend (`packages/frontend`)
 
-React 18 + Vite + Tailwind CSS + Radix UI.
+React 18 + Vite + Tailwind CSS (class-based dark mode) + Radix UI primitives with hand-rolled components in `src/components/` (no shadcn/ui directory, no TanStack Query — direct Axios calls + local state). React Router 7.
 
-- **Feature-based structure** in `src/features/` (auth, recipes, meal-plans, shopping-lists, pantry, batch-cooking, analytics, gamification, ai, preferences, settings)
-- **State:** Zustand auth store (`src/store/auth.store.ts`), local state elsewhere
-- **API client:** `src/services/api.ts` — Axios instance with Bearer token interceptor, namespaced exports per domain
-- **Routing:** React Router 6 in `App.tsx`, auth check on mount, redirect to /login when unauthenticated
-- Dev server proxies `/api/*` to backend on :3001 (see `vite.config.ts`)
+- **Feature-based structure** in `src/features/`: ai, analytics, auth, batch-cooking, billing, collections, errors (404 page only — no ErrorBoundary), feedback (admin inbox), gamification, kitchen-today (dashboard derivation rules + tests), layout (DashboardLayout shell + sidebar nav), meal-plans, pantry, preferences, recipes, settings, setup, shopping-lists
+- **State:** six Zustand stores in `src/store/` — auth, branding, confirm, recipeCreate, theme (light/dark/system, persisted to localStorage), toast. Most have co-located tests
+- **API client:** `src/services/api.ts` — Axios instance (baseURL `/api`), Bearer interceptor from `localStorage['token']`; 402 → `nommable:out-of-credits` window event (consumed by OutOfCreditsModal); 401 → clear token and redirect to /login. Namespaced exports per domain (`recipeApi`, `aiApi`, `billingApi`, `tokenApi`, `webhookApi`, ...)
+- **Routing:** `App.tsx` with `ProtectedRoute` / `PublicAuthRoute` / `AdminRoute` guards. Public routes: `/setup`, `/login`, `/register`, `/recipes/share/:token`; everything else under `DashboardLayout`. Global components after `<Routes>`: ToastHost, ConfirmHost, OutOfCreditsModal, PWA install/update prompts, OfflineIndicator
+- **Feedback widget:** `src/components/FeedbackWidget.tsx`, mounted once in DashboardLayout; admin triage inbox at `/admin/feedback`
+- Dev server proxies `/api/*` and `/uploads/*` to backend on :3001 (see `vite.config.ts`)
+
+### Shared (`packages/shared`)
+
+Pure TypeScript types in `src/types/` (ai, recipe, meal-plan, meal-plan-generation, meal-plan-template, shopping-list, pantry, collection, import, feedback, rating, taxonomy, system, backup, user, pagination). No runtime code beyond type exports.
 
 ## Adding Features
 
-**New API endpoint:** Define types in `packages/shared/src/types/` → entity in `db/entities/` → service in `services/` → controller in `api/controllers/` → route in `api/routes/` → frontend API method in `services/api.ts` → use in components.
+**New API endpoint:** Define types in `packages/shared/src/types/` → entity in `db/entities/` + migration → service in `services/` → controller in `api/controllers/` → route in `api/routes/` (mount in `routes/index.ts`) → frontend API namespace in `services/api.ts` → use in components.
 
-**New AI provider:** Implement `IAIProvider` in `services/ai/providers/` → register in `AIService.createProvider()` → add option to frontend AI settings.
+**New AI provider:** Implement `IAIProvider` in `services/ai/providers/` → add a case to `AIService.createProviderInstance()` → add the option to frontend AI settings (`features/ai/` and `features/settings/UserAIKeySettings.tsx`).
 
-**New frontend feature:** Create folder in `src/features/` → add routes in `App.tsx` → add nav link in `DashboardLayout.tsx`.
+**New frontend feature:** Create folder in `src/features/` → add routes in `App.tsx` → add nav link in `features/layout/DashboardLayout.tsx`.
 
 ## Code Style
 
-- TypeScript strict mode, ES2022 target
-- Prettier: 100 char width, semicolons, trailing commas (es5), 2-space indent
-- ESLint: unused vars error (except `_`-prefixed), `no-any` as warning
+- TypeScript strict mode, ES2022 target (root `tsconfig.json`, composite projects)
+- ESLint 9 flat config (`eslint.config.mjs`): recommended sets + `no-unused-vars` error (`_`-prefixed ignored), `no-explicit-any` warning
+- Prettier: single quotes, semicolons, 100 char width, es5 trailing commas, 2-space indent
 - Functional React components with hooks
+- Tests: backend uses Jest (`src/__tests__/`, supertest for routes); frontend uses Vitest + Testing Library (co-located `*.test.tsx`). `scripts/ci/` has `verify-migrations.mjs` and `smoke-test.sh` used by CI
+
+## Docs
+
+`DEPLOYMENT.md` is the authoritative production install/upgrade guide. `docs/` contains design tokens, a security threat checklist, an upgrade/rollback runbook, and release notes.
