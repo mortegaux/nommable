@@ -132,7 +132,7 @@ describe('resolveServerBackupPath (service)', () => {
 
   it('resolves a plain basename inside the backups dir', () => {
     const resolved = resolveServerBackupPath('safety-1.zip', '/tmp/backups');
-    expect(resolved).toBe(path.join('/tmp/backups', 'safety-1.zip'));
+    expect(resolved).toBe(path.resolve('/tmp/backups', 'safety-1.zip'));
   });
 });
 

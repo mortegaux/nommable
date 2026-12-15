@@ -52,6 +52,23 @@ export function getAuthDb(): Database.Database {
 }
 
 /**
+ * Close Better Auth's connection if it is open (no-op otherwise). Called by
+ * confirmRestore before the database file is swapped — Windows refuses to
+ * rename a file with an open handle. The connection is reopened lazily by
+ * the next getAuthDb() call.
+ */
+export function closeAuthDb(): void {
+  if (authDb) {
+    try {
+      authDb.close();
+    } catch {
+      // Already closed — nothing to do.
+    }
+    authDb = null;
+  }
+}
+
+/**
  * Ensure the app-side `users` row exists for a Better Auth user id.
  * Called explicitly by all user-creation paths.
  */

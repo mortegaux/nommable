@@ -33,6 +33,7 @@ import * as yauzl from 'yauzl';
 import { config } from '../../config';
 import { AppDataSource } from '../../db/data-source';
 import { AppError } from '../../api/middleware/error-handler';
+import { closeAuthDb } from '../../lib/auth';
 import {
   BACKUP_FORMAT_VERSION,
   BackupManifest,
@@ -922,6 +923,9 @@ export async function confirmRestore(
   if (AppDataSource.isInitialized) {
     await AppDataSource.destroy();
   }
+  // Better Auth holds its own connection to the same file; on Windows an
+  // open handle blocks the rename below (EBUSY).
+  closeAuthDb();
 
   const liveDb = path.resolve(config.database.path);
   const liveUploads = path.resolve(config.upload.dir);
