@@ -2,6 +2,9 @@ import { Request, Response, NextFunction } from 'express';
 import { logger } from '../../utils/logger';
 
 export class AppError extends Error {
+  /** Optional machine-readable code surfaced to clients (e.g. AI_PROVIDER_ERROR). */
+  public code?: string;
+
   constructor(
     public statusCode: number,
     public message: string,
@@ -23,7 +26,7 @@ export const errorHandler = (
   if (err instanceof AppError) {
     return res.status(err.statusCode).json({
       error: err.message,
-      ...((err as any).code ? { code: (err as any).code } : {}),
+      ...(err.code ? { code: err.code } : {}),
     });
   }
 
