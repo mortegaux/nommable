@@ -35,6 +35,10 @@ describe('ApiTokenService & authMiddleware (#109)', () => {
     const req = {
       headers: { authorization: `Bearer ${token}` },
       get: () => undefined,
+      // denyRequest drains the request stream before answering 401s; a
+      // bodiless request is fully received, so it can respond immediately.
+      resume: jest.fn(),
+      complete: true,
     } as unknown as AuthRequest;
     const res = {
       status: jest.fn().mockReturnThis(),

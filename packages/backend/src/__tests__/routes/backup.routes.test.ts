@@ -98,6 +98,17 @@ describe('backup & restore routes', () => {
     expect(body.subarray(0, 2).toString()).toBe('PK');
   });
 
+  it('preview returns 401 without a session, even with an upload attached', async () => {
+    const zip = await buildZipBuffer({ 'x.txt': 'hi' });
+    const tmp = path.join(os.tmpdir(), `backup-401-${Date.now()}.zip`);
+    fs.writeFileSync(tmp, zip);
+    await request(app)
+      .post('/api/settings/backup/restore/preview')
+      .attach('archive', tmp)
+      .expect(401);
+    fs.unlinkSync(tmp);
+  });
+
   it('preview returns 403 for a non-admin user', async () => {
     const zip = await buildZipBuffer({ 'x.txt': 'hi' });
     const tmp = path.join(os.tmpdir(), `backup-403-${Date.now()}.zip`);

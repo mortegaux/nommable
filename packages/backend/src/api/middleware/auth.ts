@@ -28,6 +28,29 @@ function toAuthHeaders(req: Request): Headers {
 
 export { toAuthHeaders };
 
+/**
+ * Respond with an error status once the request body has been drained.
+ * Responding while the body is still in flight makes Windows reset the
+ * connection — clients see ECONNRESET instead of the status (e.g. a
+ * multipart upload rejected before any body parser runs).
+ */
+export function denyRequest(req: Request, res: Response, status: number, error: string): void {
+  const respond = () => {
+    if (!res.headersSent) {
+      res.status(status).json({ error });
+    }
+  };
+  req.resume();
+  if (req.readableEnded || req.complete) {
+    respond();
+  } else {
+    req.once('end', respond);
+    req.once('error', () => {
+      // Client aborted — the connection is gone; nothing to respond to.
+    });
+  }
+}
+
 export const authMiddleware = async (
   req: AuthRequest,
   res: Response,
@@ -41,7 +64,8 @@ export const authMiddleware = async (
       if (ApiTokenService.isApiTokenFormat(rawToken)) {
         const tokenUser = await ApiTokenService.verifyToken(rawToken);
         if (!tokenUser) {
-          return res.status(401).json({ error: 'Invalid or expired API token' });
+          denyRequest(req, res, 401, 'Invalid or expired API token');
+          return;
         }
         req.userId = tokenUser.id;
         req.userRole = tokenUser.role;
@@ -54,7 +78,8 @@ export const authMiddleware = async (
     });
 
     if (!session?.user) {
-      return res.status(401).json({ error: 'No session provided' });
+      denyRequest(req, res, 401, 'No session provided');
+      return;
     }
 
     // Load the app-side user for role-based access control.
@@ -64,7 +89,8 @@ export const authMiddleware = async (
     });
 
     if (!appUser) {
-      return res.status(401).json({ error: 'User not found' });
+      denyRequest(req, res, 401, 'User not found');
+      return;
     }
 
     req.userId = appUser.id;
@@ -72,6 +98,7 @@ export const authMiddleware = async (
 
     next();
   } catch {
-    return res.status(401).json({ error: 'Invalid session' });
+    denyRequest(req, res, 401, 'Invalid session');
+    return;
   }
 };
