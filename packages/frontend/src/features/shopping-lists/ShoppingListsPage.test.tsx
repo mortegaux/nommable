@@ -315,7 +315,7 @@ describe('ShoppingListsPage /shopping-lists/:id routing (issue #54)', () => {
       expect(mockedPreferencesApi.updatePreferences).toHaveBeenCalledTimes(1);
     });
     const saved = mockedPreferencesApi.updatePreferences.mock.calls[0][0];
-    const savedOrder: string[] = saved.shoppingCategoryOrder;
+    const savedOrder: string[] = saved.shoppingCategoryOrder!;
     expect(savedOrder.indexOf('Dairy')).toBeLessThan(savedOrder.indexOf('Produce'));
 
     // Modal closed and the list re-sorted accordingly.

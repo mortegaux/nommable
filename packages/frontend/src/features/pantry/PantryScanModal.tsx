@@ -169,7 +169,9 @@ export function PantryScanModal({ onClose, existingItems, onAdded, availableLoca
             unit: item.unit.trim() || 'item',
             category: item.category,
             location: item.location,
-            expirationDate: item.expirationDate || undefined,
+            expirationDate: item.expirationDate
+              ? new Date(item.expirationDate)
+              : undefined,
             notes: item.notes.trim() || undefined,
             isLowStock: item.isLowStock,
           });

@@ -23,6 +23,25 @@ import { SuggestionService } from '../../services/suggestion/suggestion.service'
 import { CollectionService } from '../../services/collection/collection.service';
 import { ImageStorageService } from '../../services/image-storage.service';
 import { SystemSettingsService } from '../../services/settings/system-settings.service';
+import { Recipe as RecipeInterface, RecipeCreateDto } from '@nommable/shared';
+
+/** Valid values for the `source` list filter on GET /recipes. */
+const RECIPE_SOURCES = ['manual', 'imported', 'ai-generated'] as const;
+type RecipeSource = (typeof RECIPE_SOURCES)[number];
+
+/** Error message that works for any thrown value (catch variables are `unknown`). */
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** Ingredient shape arriving in a request body (quantities may be fraction strings). */
+interface IncomingIngredient {
+  quantity?: number | string | null;
+  [key: string]: unknown;
+}
+
+/** Error shape carried by AI/provider failures (AppError or a plain object). */
+type StatusCodedError = Error & { statusCode?: number; code?: string };
 
 export class RecipeController {
   private recipeService = new RecipeService();
@@ -47,10 +66,12 @@ export class RecipeController {
 
       // Parse ingredient quantities (handles fractions like \"1/3\", \"2 1/2\")
       if (recipeData.ingredients) {
-        recipeData.ingredients = recipeData.ingredients.map((ing: any) => ({
-          ...ing,
-          quantity: parseFraction(ing.quantity),
-        }));
+        recipeData.ingredients = (recipeData.ingredients as IncomingIngredient[]).map(
+          (ing) => ({
+            ...ing,
+            quantity: parseFraction(ing.quantity),
+          })
+        );
       }
 
       // Auto-categorize if not already categorized
@@ -128,7 +149,9 @@ export class RecipeController {
         maxCarbohydrates: maxCarbohydrates ? parseFloat(maxCarbohydrates) : undefined,
         minFat: minFat ? parseFloat(minFat) : undefined,
         maxFat: maxFat ? parseFloat(maxFat) : undefined,
-        source: parseArrayParam('source') as any,
+        source: parseArrayParam('source')?.filter(
+          (s): s is RecipeSource => (RECIPE_SOURCES as readonly string[]).includes(s)
+        ),
       };
 
       const result = await this.recipeService.findAll(req.userId!, searchQuery);
@@ -170,9 +193,9 @@ export class RecipeController {
         take: Math.min(limit, 20),
       });
       const recipes = views
-        .map((v: any) => v.recipe)
+        .map((v) => v.recipe)
         .filter(Boolean)
-        .map((r: any) => RecipeService.formatRecipeWithAuthor(r, showAuthor));
+        .map((r) => RecipeService.formatRecipeWithAuthor(r, showAuthor));
       res.json(recipes);
     } catch (error) {
       next(error);
@@ -219,10 +242,12 @@ export class RecipeController {
 
       // Parse ingredient quantities (handles fractions like \"1/3\", \"2 1/2\")
       if (recipeData.ingredients) {
-        recipeData.ingredients = recipeData.ingredients.map((ing: any) => ({
-          ...ing,
-          quantity: parseFraction(ing.quantity),
-        }));
+        recipeData.ingredients = (recipeData.ingredients as IncomingIngredient[]).map(
+          (ing) => ({
+            ...ing,
+            quantity: parseFraction(ing.quantity),
+          })
+        );
       }
 
       const recipe = await this.recipeService.update(req.params.id, req.userId!, recipeData);
@@ -258,17 +283,18 @@ export class RecipeController {
       const recipe = await this.recipeService.create(req.userId!, {
         ...scrapedData,
         sourceUrl: url.trim(),
-      } as any);
+      } as RecipeCreateDto);
       res.status(201).json(recipe);
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const message = errorMessage(error);
       // Failed URL imports land in the retry queue — issue #20.
       await this.recipeService
-        .recordFailedImport(req.userId!, 'url', typeof req.body?.url === 'string' ? req.body.url.trim() : null, error?.message || 'Failed to import recipe from URL')
+        .recordFailedImport(req.userId!, 'url', typeof req.body?.url === 'string' ? req.body.url.trim() : null, message || 'Failed to import recipe from URL')
         .catch(() => undefined);
       if (error instanceof AppError) {
         next(error);
       } else {
-        next(new AppError(422, error.message || 'Failed to import recipe from URL'));
+        next(new AppError(422, message || 'Failed to import recipe from URL'));
       }
     }
   }
@@ -310,7 +336,7 @@ export class RecipeController {
             quantity: parseFraction(ing.quantity),
             order: index,
           })),
-        } as any,
+        },
         true
       );
 
@@ -325,10 +351,10 @@ export class RecipeController {
             userId: req.userId,
           });
           recipe.imageUrl = imageUrl;
-        } catch (imgErr: any) {
+        } catch (imgErr: unknown) {
           console.warn('Failed to auto-generate image for AI recipe:', imgErr);
-          const message = String(imgErr?.message || 'Failed to generate recipe image');
-          (recipe as any).imageError =
+          const message = String(errorMessage(imgErr) || 'Failed to generate recipe image');
+          (recipe as RecipeInterface & { imageError?: string }).imageError =
             message.length > 300 ? `${message.slice(0, 300)}…` : message;
         }
       }
@@ -448,13 +474,14 @@ export class RecipeController {
 
       await AIService.consumeManagedCredit(req.userId);
       res.json(result);
-    } catch (error: any) {
-      logger.error({ err: error }, 'Recipe image generation error');
-      const status = error.statusCode || 500;
+    } catch (err: unknown) {
+      logger.error({ err }, 'Recipe image generation error');
+      const e = err instanceof Error ? (err as StatusCodedError) : undefined;
+      const status = e?.statusCode || 500;
       res.status(status).json({
-        error: error.message || 'Failed to generate recipe image with AI',
-        ...(error.code
-          ? { code: error.code }
+        error: e?.message || 'Failed to generate recipe image with AI',
+        ...(e?.code
+          ? { code: e.code }
           : status === 403
             ? { code: AI_KEY_REQUIRED_CODE }
             : {}),
@@ -535,14 +562,15 @@ export class RecipeController {
           order: index,
         })) || [],
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const message = errorMessage(error);
       // Failed image imports land in the retry queue (no source ref: binary
       // payloads are not stored) — issue #20.
       await this.recipeService
-        .recordFailedImport(req.userId!, 'image', null, error?.message || 'Failed to extract recipe from image')
+        .recordFailedImport(req.userId!, 'image', null, message || 'Failed to extract recipe from image')
         .catch(() => undefined);
       // Check if it's an Ollama unsupported error
-      if (error.message?.includes('not supported with Ollama')) {
+      if (message.includes('not supported with Ollama')) {
         return res.status(400).json({
           error: 'Image-based recipe extraction requires OpenAI (GPT-4 Vision), Anthropic (Claude 3+), or Google (Gemini). Ollama does not support vision capabilities.',
         });
@@ -581,16 +609,16 @@ export class RecipeController {
         categories: generatedRecipe.categories?.length ? generatedRecipe.categories : categories,
         tags: generatedRecipe.tags?.length ? generatedRecipe.tags : tags,
         ingredients:
-          generatedRecipe.ingredients?.map((ing: any, index: number) => ({
+          generatedRecipe.ingredients?.map((ing, index) => ({
             ...ing,
             quantity: typeof ing.quantity === 'number' ? ing.quantity : parseFraction(ing.quantity),
             order: index,
           })) || [],
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
       // Failed text imports land in the retry queue — issue #20.
       await this.recipeService
-        .recordFailedImport(req.userId!, 'text', (req.body?.text || '').trim() || null, error?.message || 'Failed to extract recipe from text')
+        .recordFailedImport(req.userId!, 'text', (req.body?.text || '').trim() || null, errorMessage(error) || 'Failed to extract recipe from text')
         .catch(() => undefined);
       next(error);
     }
@@ -638,9 +666,10 @@ export class RecipeController {
 
       await AIService.consumeManagedCredit(req.userId);
       res.json({ ingredients });
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const message = errorMessage(error);
       // Check if it's an Ollama unsupported error
-      if (error.message?.includes('vision AI') || error.message?.includes('vision capabilities')) {
+      if (message.includes('vision AI') || message.includes('vision capabilities')) {
         return res.status(400).json({
           error: 'Ingredient detection requires vision AI (OpenAI, Anthropic, or Google). Ollama does not support vision capabilities.',
         });
@@ -771,7 +800,7 @@ export class RecipeController {
           }
           recipe = await this.recipeService.create(
             req.userId!,
-            { ...scrapedData, sourceUrl: entry.sourceRef } as any
+            { ...scrapedData, sourceUrl: entry.sourceRef } as RecipeCreateDto
           );
         } else {
           // text
@@ -783,7 +812,11 @@ export class RecipeController {
               ...generatedRecipe,
               categories: generatedRecipe.categories?.length ? generatedRecipe.categories : categories,
               tags: generatedRecipe.tags?.length ? generatedRecipe.tags : tags,
-            } as any,
+              ingredients: generatedRecipe.ingredients.map((ing, index) => ({
+                ...ing,
+                order: index,
+              })),
+            },
             true
           );
         }
@@ -791,10 +824,10 @@ export class RecipeController {
         // Success: drop the queue entry and return the new recipe.
         await this.recipeService.deleteFailedImport(entry.id, req.userId!);
         res.status(201).json(recipe);
-      } catch (retryError: any) {
+      } catch (retryError: unknown) {
         // Failure again: refresh the error message so the queue says what
         // could not be read this time.
-        const message = retryError?.message || 'Import failed again';
+        const message = errorMessage(retryError) || 'Import failed again';
         await this.recipeService.deleteFailedImport(entry.id, req.userId!).catch(() => undefined);
         await this.recipeService.recordFailedImport(req.userId!, entry.sourceType, entry.sourceRef, message);
         throw new AppError(422, message);

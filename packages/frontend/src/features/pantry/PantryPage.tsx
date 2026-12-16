@@ -111,7 +111,9 @@ export default function PantryPage() {
       await pantryApi.create({
         ...formData,
         quantity: parseFloat(formData.quantity),
-        expirationDate: formData.expirationDate || undefined,
+        expirationDate: formData.expirationDate
+          ? new Date(formData.expirationDate)
+          : undefined,
       });
 
       // Reset form
@@ -158,7 +160,9 @@ export default function PantryPage() {
       await pantryApi.update(editingItem.id, {
         ...editFormData,
         quantity: parseFloat(editFormData.quantity),
-        expirationDate: editFormData.expirationDate || undefined,
+        expirationDate: editFormData.expirationDate
+          ? new Date(editFormData.expirationDate)
+          : undefined,
       });
 
       toast.success(`Updated "${editFormData.name}".`);
