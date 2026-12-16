@@ -303,8 +303,28 @@ export class RecipeService {
     return recipe;
   }
 
+  /**
+   * Owner-scoped lookup for mutations. The shared-recipe setting is a read
+   * relaxation only: update/delete/bulk operations must never reach another
+   * user's recipe, even when sharing is enabled.
+   */
+  private async findOwnedRecipeById(id: string, userId: string): Promise<Recipe> {
+    const recipe = await this.recipeRepo.findOne({
+      where: { id, userId },
+      relations: ['ingredients'],
+      order: { ingredients: { order: 'ASC' } },
+    });
+
+    if (!recipe) {
+      throw new AppError(404, 'Recipe not found');
+    }
+    return recipe;
+  }
+
   async update(id: string, userId: string, dto: RecipeUpdateDto): Promise<RecipeInterface> {
-    const recipe = await this.findRecipeById(id, userId);
+    // Mutations are strictly owner-scoped: shared-recipe read settings must
+    // never allow updating another user's recipe.
+    const recipe = await this.findOwnedRecipeById(id, userId);
 
     // Update recipe fields
     if (dto.title !== undefined) recipe.title = dto.title;
@@ -357,19 +377,17 @@ export class RecipeService {
   }
 
   async delete(id: string, userId: string): Promise<void> {
-    const recipe = await this.findRecipeById(id, userId);
+    // Owner-scoped: shared-recipe read settings must never allow deleting
+    // another user's recipe.
+    const recipe = await this.findOwnedRecipeById(id, userId);
     await this.recipeRepo.remove(recipe);
   }
 
   async bulkDelete(ids: string[], userId: string): Promise<number> {
-    const sharedRecipes = await SystemSettingsService.isSharedRecipesEnabled();
+    // Owner-scoped: shared-recipe read settings must never allow deleting
+    // another user's recipes.
     const recipes = await this.recipeRepo.find({
-      where: sharedRecipes
-        ? { id: In(ids) }
-        : {
-            id: In(ids),
-            userId,
-          },
+      where: { id: In(ids), userId },
     });
 
     if (recipes.length === 0) {
@@ -403,14 +421,10 @@ export class RecipeService {
     userId: string,
     updates: { tags?: string[]; categories?: string[] }
   ): Promise<number> {
-    const sharedRecipes = await SystemSettingsService.isSharedRecipesEnabled();
+    // Owner-scoped: shared-recipe read settings must never allow updating
+    // another user's recipes.
     const recipes = await this.recipeRepo.find({
-      where: sharedRecipes
-        ? { id: In(ids) }
-        : {
-            id: In(ids),
-            userId,
-          },
+      where: { id: In(ids), userId },
     });
 
     if (recipes.length === 0) {
@@ -445,7 +459,9 @@ export class RecipeService {
   }
 
   async confirmImport(id: string, userId: string): Promise<RecipeInterface> {
-    const recipe = await this.findRecipeById(id, userId);
+    // Owner-scoped: shared-recipe read settings must never allow confirming
+    // another user's pending import.
+    const recipe = await this.findOwnedRecipeById(id, userId);
     recipe.importStatus = RecipeImportStatus.CONFIRMED;
     await this.recipeRepo.save(recipe);
     return this.findById(id, userId);

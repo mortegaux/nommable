@@ -507,6 +507,10 @@ export default function SetupWizardPage() {
                   <div className="text-sm font-medium text-foreground">
                     Which parts of the library should be shared?
                   </div>
+                  <p className="text-xs text-muted-foreground">
+                    Sharing makes items visible to all users. Each item stays owned by the person
+                    who created it — only they (or an admin) can edit or delete it.
+                  </p>
 
                   <div className="space-y-2.5">
                     <label className="flex items-start gap-2.5 text-sm text-foreground cursor-pointer">

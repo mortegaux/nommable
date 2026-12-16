@@ -87,10 +87,12 @@ export class MealPlanTemplateService {
     const templateRepo = AppDataSource.getRepository(MealPlanTemplate);
     const recipeRepo = AppDataSource.getRepository(Recipe);
 
-    // Verify all recipes exist
-    const recipeIds = dto.meals.map((m) => m.recipeId);
+    // Verify all recipes exist AND belong to the caller: shared-recipe read
+    // settings must never authorize templating another user's recipe.
+    const recipeIds = [...new Set(dto.meals.map((m) => m.recipeId))];
     const recipes = await recipeRepo.findBy({
       id: recipeIds as any,
+      userId,
     });
 
     if (recipes.length !== recipeIds.length) {
@@ -145,13 +147,13 @@ export class MealPlanTemplateService {
   }
 
   /**
-   * Delete a template
+   * Delete a template. Owner-scoped: shared-meal-plan read settings must
+   * never allow deleting another user's template.
    */
   static async delete(id: string, userId: string): Promise<boolean> {
     const templateRepo = AppDataSource.getRepository(MealPlanTemplate);
-    const sharedMealPlans = await SystemSettingsService.isSharedMealPlansEnabled();
 
-    const result = await templateRepo.delete(sharedMealPlans ? { id } : { id, userId });
+    const result = await templateRepo.delete({ id, userId });
     return (result.affected ?? 0) > 0;
   }
 
@@ -194,7 +196,9 @@ export class MealPlanTemplateService {
 
     await mealPlanRepo.save(mealPlan);
 
-    // Create meal plan recipes from template meals
+    // Create meal plan recipes from template meals. The template's recipes
+    // were owner-verified at template creation time, so no re-check is needed
+    // here; a template can only ever reference recipes its owner possessed.
     const mealPlanRecipes: MealPlanRecipe[] = template.meals.map(
       (tm) => {
         const mealDate = new Date(startDate);

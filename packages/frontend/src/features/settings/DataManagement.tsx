@@ -144,17 +144,20 @@ export function DataManagement() {
     {
       key: 'sharedRecipes',
       label: 'Shared recipes and tags',
-      description: 'All users share the same recipe catalog, categories, and tags.',
+      description:
+        'All users can view the same recipe catalog, categories, and tags. Recipes remain owned by their creator — only the creator (or an admin) can edit or delete them.',
     },
     {
       key: 'sharedCollections',
       label: 'Shared collections and favorites',
-      description: 'All users share custom recipe collections and a unified Favorites list.',
+      description:
+        'All users can view custom recipe collections and a unified Favorites list. Collections remain owned by their creator — only the creator can edit or delete them.',
     },
     {
       key: 'sharedMealPlans',
       label: 'Shared meal plans and templates',
-      description: 'All users view and edit the same weekly meal calendar and saved templates.',
+      description:
+        'All users can view the same weekly meal calendar and saved templates. Plans and templates remain owned by their creator — only the creator (or an admin) can edit or delete them.',
     },
     {
       key: 'sharedShoppingLists',

@@ -106,9 +106,14 @@ export async function fetchLiveGoogleModelIds(apiKey: string): Promise<string[] 
     return liveListCache.ids;
   }
   try {
+    // API key goes in the header, never the URL query string: query params
+    // leak into proxy/access logs and Referer headers.
     const response = await axios.get(
-      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
-      { timeout: 8000 }
+      `https://generativelanguage.googleapis.com/v1beta/models`,
+      {
+        timeout: 8000,
+        headers: { 'x-goog-api-key': apiKey },
+      }
     );
     const models = response.data?.models;
     if (!Array.isArray(models)) return null;

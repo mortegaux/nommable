@@ -889,9 +889,14 @@ export class AIService {
     if (!apiKey) return defaultModels;
 
     try {
+      // API key goes in the header, never the URL query string: query params
+      // leak into proxy/access logs and Referer headers.
       const response = await axios.get(
-        `https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`,
-        { timeout: 8000 }
+        `https://generativelanguage.googleapis.com/v1beta/models`,
+        {
+          timeout: 8000,
+          headers: { 'x-goog-api-key': apiKey },
+        }
       );
 
       const modelsList = response.data?.models;

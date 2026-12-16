@@ -67,7 +67,7 @@ export class GoogleProvider implements IAIProvider {
     let lastError: unknown = null;
     for (const model of attempts) {
       try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
         const response = await axios.post(
           url,
@@ -79,7 +79,9 @@ export class GoogleProvider implements IAIProvider {
             ],
           },
           {
-            headers: { 'Content-Type': 'application/json' },
+            // API key goes in the header, never the URL query string: query
+            // params leak into proxy/access logs and Referer headers.
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.apiKey },
             timeout: 60000,
           }
         );
@@ -119,7 +121,7 @@ export class GoogleProvider implements IAIProvider {
 
   async testConnection(): Promise<{ success: boolean; message: string }> {
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.cleanModel)}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.cleanModel)}:generateContent`;
 
       const response = await axios.post(
         url,
@@ -131,7 +133,7 @@ export class GoogleProvider implements IAIProvider {
           ],
         },
         {
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.apiKey },
           timeout: 15000,
         }
       );
@@ -410,7 +412,7 @@ Return ONLY a JSON object with an "items" array.`;
     // Strategy 1: Gemini multimodal generateContent with responseModalities: ["TEXT", "IMAGE"]
     const tryGemini = async (model: string): Promise<{ buffer: Buffer; mimeType: string } | null> => {
       try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
         const response = await axios.post(
           url,
           {
@@ -424,7 +426,7 @@ Return ONLY a JSON object with an "items" array.`;
             },
           },
           {
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.apiKey },
             timeout: 60000,
           }
         );
@@ -493,7 +495,7 @@ Return ONLY a JSON object with an "items" array.`;
     // Strategy 3: Google Imagen :predict endpoint
     const tryPredict = async (model: string): Promise<{ buffer: Buffer; mimeType: string } | null> => {
       try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:predict?key=${encodeURIComponent(this.apiKey)}`;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:predict`;
         const response = await axios.post(
           url,
           {
@@ -504,7 +506,7 @@ Return ONLY a JSON object with an "items" array.`;
             },
           },
           {
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.apiKey },
             timeout: 60000,
           }
         );

@@ -1,5 +1,16 @@
 import { AppDataSource } from '../../db/data-source';
 
+/**
+ * Shared-library visibility toggles.
+ *
+ * Semantics: these flags are READ relaxations only. When a flag is enabled,
+ * every user may view that category of content, but the content remains
+ * owned by its creator — mutating operations (update/delete/bulk) are always
+ * owner-scoped in the corresponding service (recipe, meal-plan,
+ * meal-plan-template, collection). Do not wire these flags into mutation
+ * queries: that was a cross-user write vulnerability (see the shared-library
+ * access-control fix in recipe.service.ts / meal-plan.service.ts).
+ */
 export interface SystemSettingsData {
   sharedRecipes: boolean;
   showRecipeAuthor: boolean;

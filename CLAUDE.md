@@ -59,7 +59,7 @@ Express.js + TypeORM + SQLite (`better-sqlite3`, WAL mode) + Better Auth. Layere
 - TypeORM `synchronize: false` (schema is built/upgraded by migrations on startup, `migrationsRun: true`). Migrations are **frozen history** — never edit an applied migration, add a new one. They are exempt from `no-useless-escape` linting because db-upgrade fixtures replay them over old baselines
 - Admin account is created via the first-run onboarding wizard (`GET /api/setup/status`, `POST /api/setup/complete`) — no auto-seeded admin unless `SEED_ADMIN_ON_BOOT=true`
 - Swagger docs at `/api/docs`, gated by `config.swagger.enabled`
-- All queries enforce user ownership via `userId` field (or respect shared library toggles in `SystemSettingsService`)
+- All queries enforce user ownership via `userId` field. Shared library toggles in `SystemSettingsService` (`sharedRecipes`, `sharedMealPlans`, `sharedCollections`, ...) are **read relaxations only**: when enabled, all users may view that content, but mutations (update/delete/bulk) must always stay owner-scoped (`{ id, userId }`) regardless of the toggle — wiring toggles into mutation queries was a cross-user write vulnerability. Recipe references in meal plans are also owner-validated (`assertRecipesOwnedBy`), so shared mode never lets one user read another's recipe through a meal plan
 
 ### Subsystems beyond the core CRUD
 
