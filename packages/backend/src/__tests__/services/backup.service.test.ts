@@ -21,6 +21,10 @@ import {
   readBackupMeta,
   validateArchive,
 } from '../../services/backup/backup.service';
+import {
+  decryptBackupFile,
+  isEncryptedBackupFile,
+} from '../../services/backup/backup-crypto';
 import { BACKUP_FORMAT_VERSION, BackupManifest, EMPTY_COUNTS } from '@nommable/shared';
 
 function makeManifest(overrides: Partial<BackupManifest> = {}): BackupManifest {
@@ -329,5 +333,88 @@ describe('createBackupArchive + sidecar meta', () => {
   it('uses the live DB path, not a hardcoded one', () => {
     expect(config.database.path).toContain('nommable-test-');
     expect(AppDataSource.isInitialized).toBe(true);
+  });
+});
+
+describe('encrypted backup archives (M-3)', () => {
+  let tmpDir: string;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nommable-enc-test-'));
+  });
+
+  afterEach(() => {
+    clearStagedRestores();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('createBackupArchive(passphrase) produces an encrypted envelope, no plaintext zip', async () => {
+    const { archivePath, manifest, tmpDir: buildDir } = await createBackupArchive('hunter2');
+    try {
+      expect(isEncryptedBackupFile(archivePath)).toBe(true);
+      expect(hasZipMagic(archivePath)).toBe(false);
+      // The plaintext zip is removed — the encrypted file remains alongside
+      // the transient DB snapshot artifacts (database.db + WAL/SHM).
+      expect(fs.existsSync(archivePath)).toBe(true);
+      const dirEntries = fs.readdirSync(buildDir);
+      expect(dirEntries).toContain('backup.enc');
+      expect(dirEntries.some((f) => f.endsWith('.zip'))).toBe(false);
+      expect(manifest.formatVersion).toBe(BACKUP_FORMAT_VERSION);
+    } finally {
+      fs.rmSync(buildDir, { recursive: true, force: true });
+    }
+  });
+
+  it('an encrypted archive validates after decryption', async () => {
+    const { archivePath, tmpDir: buildDir } = await createBackupArchive('pass-phrase-1');
+    try {
+      const decPath = path.join(tmpDir, 'decrypted.zip');
+      await decryptBackupFile(archivePath, decPath, 'pass-phrase-1');
+      expect(hasZipMagic(decPath)).toBe(true);
+      const validated = await validateArchive(decPath);
+      expect(validated.errors).toEqual([]);
+      if (validated.stagedDbPath) {
+        fs.rmSync(path.dirname(validated.stagedDbPath), { recursive: true, force: true });
+      }
+    } finally {
+      fs.rmSync(buildDir, { recursive: true, force: true });
+    }
+  });
+
+  it('previewRestore on an encrypted archive without a passphrase fails closed', async () => {
+    const { archivePath, tmpDir: buildDir } = await createBackupArchive('secret-pw');
+    try {
+      await expect(previewRestore(archivePath, 1024)).rejects.toMatchObject({
+        statusCode: 400,
+      });
+      // No staged restore should exist for the rejected preview.
+      await expect(
+        previewRestore(archivePath, 1024, 'secret-pw')
+      ).resolves.toMatchObject({ validation: { valid: true } });
+    } finally {
+      fs.rmSync(buildDir, { recursive: true, force: true });
+    }
+  });
+
+  it('previewRestore with a wrong passphrase fails closed (400)', async () => {
+    const { archivePath, tmpDir: buildDir } = await createBackupArchive('right-pw');
+    try {
+      await expect(
+        previewRestore(archivePath, 1024, 'wrong-pw')
+      ).rejects.toMatchObject({ statusCode: 400 });
+    } finally {
+      fs.rmSync(buildDir, { recursive: true, force: true });
+    }
+  });
+
+  it('previewRestore stages the decrypted archive for an encrypted upload', async () => {
+    const { archivePath, tmpDir: buildDir } = await createBackupArchive('stage-pw');
+    try {
+      const preview = await previewRestore(archivePath, fs.statSync(archivePath).size, 'stage-pw');
+      expect(preview.validation.valid).toBe(true);
+      expect(preview.token).toBeTruthy();
+    } finally {
+      fs.rmSync(buildDir, { recursive: true, force: true });
+    }
   });
 });
