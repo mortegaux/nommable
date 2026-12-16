@@ -103,7 +103,7 @@ Optional but recommended:
 | `SEED_ADMIN_ON_BOOT` | _(unset)_ | Set to `true` to seed the admin account from `ADMIN_USERNAME` / `ADMIN_PASSWORD` on boot. When unset (the default), the admin account is created through the first-run onboarding wizard, and `ADMIN_USERNAME` / `ADMIN_PASSWORD` are ignored. |
 | `CORS_ORIGIN` | `http://localhost:8992` | Allowed origin for the frontend — set to your public URL in production |
 | `DB_PATH` | `/data/nommable.db` in Docker, `./nommable.db` locally | SQLite database file path |
-| `SMTP_*` | _(unset)_ | Email for invitations (also configurable in Admin Settings) |
+| `SMTP_*` | _(unset)_ | Email for invitations (also configurable in Admin Settings). SMTP TLS certificates are always verified; set `SMTP_ALLOW_SELF_SIGNED=true` only for a self-signed cert on a trusted LAN mail server. |
 | `FEEDBACK_FORWARD_URL` | _(unset)_ | Optional receiver for anonymized feedback forwarding. Only used when an admin enables "Share anonymous feedback with Nommable developers" (default OFF). Payload: feedback text/category, app version, route, viewport, user-agent — no PII or instance identifiers. |
 
 See `.env.example` (Docker/Compose) and `packages/backend/.env.example`

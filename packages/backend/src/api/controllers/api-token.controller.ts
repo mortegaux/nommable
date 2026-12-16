@@ -16,7 +16,7 @@ export class ApiTokenController {
 
   static async create(req: AuthRequest, res: Response) {
     try {
-      const { name, expiresInDays } = req.body ?? {};
+      const { name, expiresInDays, scope } = req.body ?? {};
       if (typeof name !== 'string' || !name.trim()) {
         return res.status(400).json({ error: 'Token name is required' });
       }
@@ -30,8 +30,16 @@ export class ApiTokenController {
       ) {
         return res.status(400).json({ error: 'expiresInDays must be a positive number' });
       }
+      if (scope !== undefined && scope !== null && scope !== 'full' && scope !== 'feed') {
+        return res.status(400).json({ error: 'Token scope must be "full" or "feed"' });
+      }
 
-      const result = await ApiTokenService.createToken(req.userId!, name, expiresInDays);
+      const result = await ApiTokenService.createToken(
+        req.userId!,
+        name,
+        expiresInDays,
+        scope === 'feed' ? 'feed' : 'full'
+      );
       return res.status(201).json(result);
     } catch (error) {
       logger.error({ err: error, userId: req.userId }, 'Failed to create API token');

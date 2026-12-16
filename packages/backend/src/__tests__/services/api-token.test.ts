@@ -68,4 +68,62 @@ describe('ApiTokenService & authMiddleware (#109)', () => {
     const verified = await ApiTokenService.verifyToken(token);
     expect(verified).toBeNull();
   });
+
+  it('defaults new tokens to full scope and exposes scope publicly', async () => {
+    const userId = await createTestUser();
+    const { record } = await ApiTokenService.createToken(userId, 'Default scope');
+    expect(record.scope).toBe('full');
+  });
+
+  // M-4 regression: scopes are enforced at verification time — a feed token
+  // must not unlock the general API, and a full token must not be accepted
+  // where a feed token is required.
+  it('enforces scope on verifyToken', async () => {
+    const userId = await createTestUser();
+    const { token: fullToken } = await ApiTokenService.createToken(userId, 'Full');
+    const { token: feedToken, record: feedRecord } = await ApiTokenService.createToken(
+      userId,
+      'Feed',
+      undefined,
+      'feed'
+    );
+    expect(feedRecord.scope).toBe('feed');
+
+    expect((await ApiTokenService.verifyToken(fullToken, 'full'))?.id).toBe(userId);
+    expect(await ApiTokenService.verifyToken(fullToken, 'feed')).toBeNull();
+
+    expect((await ApiTokenService.verifyToken(feedToken, 'feed'))?.id).toBe(userId);
+    expect(await ApiTokenService.verifyToken(feedToken, 'full')).toBeNull();
+
+    // No expected scope → any valid token verifies (backward compatible).
+    expect((await ApiTokenService.verifyToken(feedToken))?.id).toBe(userId);
+  });
+
+  it('rejects invalid scopes at creation', async () => {
+    const userId = await createTestUser();
+    await expect(
+      ApiTokenService.createToken(userId, 'Bad', undefined, 'admin' as any)
+    ).rejects.toThrow(/scope/i);
+  });
+
+  it('authMiddleware rejects feed-scoped tokens', async () => {
+    const userId = await createTestUser();
+    const { token } = await ApiTokenService.createToken(userId, 'Feed', undefined, 'feed');
+
+    const req = {
+      headers: { authorization: `Bearer ${token}` },
+      get: () => undefined,
+      resume: jest.fn(),
+      complete: true,
+    } as unknown as AuthRequest;
+    const res = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn().mockReturnThis(),
+    } as any;
+    const next = jest.fn();
+
+    await authMiddleware(req, res, next);
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(401);
+  });
 });

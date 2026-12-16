@@ -11,6 +11,7 @@ import { AddImportReview1795000000000 } from './migrations/1795000000000-AddImpo
 import { AddShoppingItemSources1796000000000 } from './migrations/1796000000000-AddShoppingItemSources';
 import { AddPantryFlagAndCategoryOrder1797000000000 } from './migrations/1797000000000-AddPantryFlagAndCategoryOrder';
 import { AddRecipeShareLimits1798000000000 } from './migrations/1798000000000-AddRecipeShareLimits';
+import { AddApiTokenScope1799000000000 } from './migrations/1799000000000-AddApiTokenScope';
 
 export const AppDataSource = new DataSource({
   type: 'better-sqlite3',
@@ -30,6 +31,7 @@ export const AppDataSource = new DataSource({
     AddShoppingItemSources1796000000000,
     AddPantryFlagAndCategoryOrder1797000000000,
     AddRecipeShareLimits1798000000000,
+    AddApiTokenScope1799000000000,
   ],
   subscribers: [],
 });

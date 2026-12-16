@@ -72,9 +72,14 @@ describe('Meal plan iCal feed (#81)', () => {
     expect(unfolded).toContain('UID:nommable-meal-');
   });
 
-  it('serves /api/meal-plans/feed.ics with ?token=nom_... and rejects revoked tokens', async () => {
+  it('serves /api/meal-plans/feed.ics with a feed-scoped ?token= and rejects revoked tokens', async () => {
     const { user } = await seedUserWithMealPlan();
-    const { token, record } = await ApiTokenService.createToken(user.id, 'Apple Calendar');
+    const { token, record } = await ApiTokenService.createToken(
+      user.id,
+      'Apple Calendar',
+      undefined,
+      'feed'
+    );
 
     const res = await request(app)
       .get(`/api/meal-plans/feed.ics?token=${encodeURIComponent(token)}`)
@@ -87,6 +92,28 @@ describe('Meal plan iCal feed (#81)', () => {
 
     await request(app)
       .get(`/api/meal-plans/feed.ics?token=${encodeURIComponent(token)}`)
+      .expect(401);
+  });
+
+  // M-4 regression: full-scope tokens must NOT be accepted in feed query
+  // strings — feed URLs leak into logs, history, and calendar-server storage.
+  it('rejects full-scope API tokens on the feed route with 403', async () => {
+    const { user } = await seedUserWithMealPlan();
+    const { token } = await ApiTokenService.createToken(user.id, 'Full-scope token');
+
+    const res = await request(app)
+      .get(`/api/meal-plans/feed.ics?token=${encodeURIComponent(token)}`)
+      .expect(403);
+    expect(res.body.error).toMatch(/feed-scoped token/i);
+  });
+
+  it('rejects feed-scoped tokens on the general API', async () => {
+    const { user } = await seedUserWithMealPlan();
+    const { token } = await ApiTokenService.createToken(user.id, 'Feed token', undefined, 'feed');
+
+    await request(app)
+      .get('/api/meal-plans')
+      .set('Authorization', `Bearer ${token}`)
       .expect(401);
   });
 });

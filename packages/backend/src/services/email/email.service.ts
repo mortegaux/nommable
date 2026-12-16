@@ -17,6 +17,34 @@ interface SmtpSendOptions {
   subject: string;
   html: string;
   text: string;
+  /**
+   * Explicit opt-in to skip TLS certificate validation (SMTP_ALLOW_SELF_SIGNED).
+   * Defaults to false — certificates are always verified unless the operator
+   * deliberately accepts the MITM risk of a self-signed LAN mail server.
+   */
+  allowSelfSigned?: boolean;
+}
+
+const TLS_CERT_ERROR_CODES = new Set([
+  'DEPTH_ZERO_SELF_SIGNED_CERT',
+  'SELF_SIGNED_CERT_IN_CHAIN',
+  'SELF_SIGNED_CERT',
+  'CERT_HAS_EXPIRED',
+  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+  'ERR_TLS_CERT_ALTNAME_INVALID',
+  'DEPTH_LEN_CERT_CHAIN_TOO_LONG',
+]);
+
+/** Turn raw TLS handshake failures into actionable guidance for self-hosters. */
+function describeTlsError(err: NodeJS.ErrnoException): Error {
+  if (err.code && TLS_CERT_ERROR_CODES.has(err.code)) {
+    return new Error(
+      `SMTP TLS certificate verification failed (${err.code}). ` +
+        `Install a valid certificate on the mail server, or — only for a trusted LAN ` +
+        `server you control — set SMTP_ALLOW_SELF_SIGNED=true to disable validation.`
+    );
+  }
+  return err;
 }
 
 export interface SmtpSettingsResponse {
@@ -87,7 +115,8 @@ function sendRawSmtp(options: SmtpSendOptions): Promise<void> {
         {
           host: options.host,
           port: options.port,
-          rejectUnauthorized: false,
+          servername: options.host,
+          rejectUnauthorized: !options.allowSelfSigned,
         },
         onConnect
       );
@@ -103,7 +132,7 @@ function sendRawSmtp(options: SmtpSendOptions): Promise<void> {
 
     socket.on('error', (err) => {
       cleanup();
-      reject(err);
+      reject(describeTlsError(err));
     });
 
     const readResponse = (): Promise<{ code: number; lines: string[] }> => {
@@ -177,14 +206,15 @@ function sendRawSmtp(options: SmtpSendOptions): Promise<void> {
               {
                 socket: socket as net.Socket,
                 host: options.host,
-                rejectUnauthorized: false,
+                servername: options.host,
+                rejectUnauthorized: !options.allowSelfSigned,
               },
               () => {
                 socket = tlsSocket;
                 upgradeResolve();
               }
             );
-            tlsSocket.on('error', upgradeReject);
+            tlsSocket.on('error', (err) => upgradeReject(describeTlsError(err)));
           });
 
           // Re-issue EHLO after TLS upgrade
@@ -517,6 +547,7 @@ export class EmailService {
         subject: 'Nommable — SMTP Test Email',
         html: htmlContent,
         text: plainText,
+        allowSelfSigned: config.smtp.allowSelfSigned,
       });
 
       return {
@@ -664,6 +695,7 @@ export class EmailService {
         subject: `You're invited to join Nommable (${roleName})`,
         html: htmlContent,
         text: plainText,
+        allowSelfSigned: config.smtp.allowSelfSigned,
       });
 
       console.log(`[EmailService] Invitation email successfully sent to ${invitation.email}`);

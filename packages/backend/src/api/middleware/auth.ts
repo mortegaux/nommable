@@ -57,12 +57,14 @@ export const authMiddleware = async (
   next: NextFunction
 ) => {
   try {
-    // Support Personal API Tokens (`Authorization: Bearer nom_...`) for external integrations.
+    // Support Personal API Tokens (`Authorization: Bearer nom_...`) for external
+    // integrations. Only full-scope tokens are accepted here — feed-scoped
+    // tokens are read-only and limited to the iCal feed routes (audit M-4).
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith('Bearer ')) {
       const rawToken = authHeader.slice('Bearer '.length).trim();
       if (ApiTokenService.isApiTokenFormat(rawToken)) {
-        const tokenUser = await ApiTokenService.verifyToken(rawToken);
+        const tokenUser = await ApiTokenService.verifyToken(rawToken, 'full');
         if (!tokenUser) {
           denyRequest(req, res, 401, 'Invalid or expired API token');
           return;
