@@ -6,17 +6,34 @@ import { ApiTokenService } from '../../services/auth/api-token.service';
 const router = Router();
 const controller = new MealPlanController();
 
-// Subscribable iCal feed supports `?token=nom_...` for calendar clients that cannot send headers.
+// Subscribable iCal feed supports `?token=nom_...` for calendar clients that
+// cannot send headers. Query-string tokens must be FEED-scoped (read-only,
+// accepted only by these two routes) so a URL leaking into logs, browser
+// history, or calendar-server storage cannot be replayed against the rest
+// of the API (audit finding M-4). Full-scope tokens remain available via
+// the Authorization header through authMiddleware.
 const feedAuthMiddleware = async (req: AuthRequest, res: any, next: any) => {
   const queryToken = typeof req.query.token === 'string' ? req.query.token.trim() : '';
   if (queryToken) {
-    const tokenUser = await ApiTokenService.verifyToken(queryToken);
-    if (!tokenUser) {
+    if (!ApiTokenService.isApiTokenFormat(queryToken)) {
       return res.status(401).json({ error: 'Invalid or expired API token' });
     }
-    req.userId = tokenUser.id;
-    req.userRole = tokenUser.role;
-    return next();
+    const feedUser = await ApiTokenService.verifyToken(queryToken, 'feed');
+    if (feedUser) {
+      req.userId = feedUser.id;
+      req.userRole = feedUser.role;
+      return next();
+    }
+    // Distinguish a valid-but-full-scope token from an invalid one so
+    // operators get an actionable error instead of a mystery 401.
+    const fullUser = await ApiTokenService.verifyToken(queryToken, 'full');
+    if (fullUser) {
+      return res.status(403).json({
+        error:
+          'Calendar feeds require a feed-scoped token. Create a "Calendar feed" token in Settings → API Tokens and subscribe with its feed URL.',
+      });
+    }
+    return res.status(401).json({ error: 'Invalid or expired API token' });
   }
   return authMiddleware(req, res, next);
 };

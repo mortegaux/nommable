@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Copy, Check, Key, Trash2, Plus } from 'lucide-react';
-import { tokenApi, type ApiTokenRecord } from '@/services/api';
+import { Copy, Check, Key, Trash2, Plus, CalendarDays } from 'lucide-react';
+import { tokenApi, type ApiTokenRecord, type ApiTokenScope } from '@/services/api';
 
 export function ApiTokensSection() {
   const [tokens, setTokens] = useState<ApiTokenRecord[]>([]);
@@ -8,8 +8,10 @@ export function ApiTokensSection() {
   const [error, setError] = useState('');
   const [name, setName] = useState('');
   const [expiresInDays, setExpiresInDays] = useState<string>('');
+  const [scope, setScope] = useState<ApiTokenScope>('full');
   const [creating, setCreating] = useState(false);
   const [newRawToken, setNewRawToken] = useState<string | null>(null);
+  const [newTokenScope, setNewTokenScope] = useState<ApiTokenScope>('full');
   const [copied, setCopied] = useState(false);
   const [copiedFeed, setCopiedFeed] = useState(false);
 
@@ -41,8 +43,10 @@ export function ApiTokensSection() {
       const res = await tokenApi.create({
         name: trimmed,
         expiresInDays: days && days > 0 ? days : undefined,
+        scope,
       });
       setNewRawToken(res.data.token);
+      setNewTokenScope(res.data.record?.scope ?? scope);
       setTokens((prev) => [res.data.record, ...prev]);
       setName('');
       setExpiresInDays('');
@@ -90,7 +94,9 @@ export function ApiTokensSection() {
           <code className="rounded bg-muted px-1.5 py-0.5 text-xs">
             Authorization: Bearer nom_...
           </code>{' '}
-          in API requests.
+          in API requests. Calendar subscriptions need a read-only <strong>Calendar feed</strong>{' '}
+          token — feed URLs embed the token, so a full-access token in a URL could be replayed
+          against the whole API if the URL leaks.
         </p>
 
         {error && (
@@ -116,15 +122,23 @@ export function ApiTokensSection() {
                 {copied ? <Check className="h-4 w-4 text-primary" /> : <Copy className="h-4 w-4" />}
                 {copied ? 'Copied' : 'Copy'}
               </button>
-              <button
-                type="button"
-                onClick={handleCopyFeed}
-                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-accent"
-              >
-                {copiedFeed ? <Check className="h-4 w-4 text-primary" /> : <Copy className="h-4 w-4" />}
-                {copiedFeed ? 'Feed copied' : 'Copy iCal URL'}
-              </button>
+              {newTokenScope === 'feed' && (
+                <button
+                  type="button"
+                  onClick={handleCopyFeed}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-accent"
+                >
+                  {copiedFeed ? <Check className="h-4 w-4 text-primary" /> : <Copy className="h-4 w-4" />}
+                  {copiedFeed ? 'Feed copied' : 'Copy iCal URL'}
+                </button>
+              )}
             </div>
+            {newTokenScope !== 'feed' && (
+              <p className="text-xs text-muted-foreground">
+                This is a full-access token. To subscribe a calendar app, create a separate
+                read-only “Calendar feed” token below.
+              </p>
+            )}
           </div>
         )}
 
@@ -159,6 +173,20 @@ export function ApiTokensSection() {
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
             />
           </div>
+          <div className="sm:w-56">
+            <label htmlFor="token-scope" className="block text-sm font-medium text-foreground mb-1">
+              Scope
+            </label>
+            <select
+              id="token-scope"
+              value={scope}
+              onChange={(e) => setScope(e.target.value as ApiTokenScope)}
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
+            >
+              <option value="full">Full API access</option>
+              <option value="feed">Calendar feed (read-only)</option>
+            </select>
+          </div>
           <button
             type="submit"
             disabled={creating || !name.trim()}
@@ -181,7 +209,19 @@ export function ApiTokensSection() {
             {tokens.map((t) => (
               <li key={t.id} className="flex items-center justify-between gap-4 py-3">
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-foreground truncate">{t.name}</p>
+                  <p className="text-sm font-medium text-foreground truncate flex items-center gap-2">
+                    {t.name}
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium flex-shrink-0 ${
+                        t.scope === 'feed'
+                          ? 'border-border bg-muted text-muted-foreground'
+                          : 'border-primary/40 bg-primary/5 text-primary'
+                      }`}
+                    >
+                      {t.scope === 'feed' && <CalendarDays className="h-3 w-3" strokeWidth={1.5} />}
+                      {t.scope === 'feed' ? 'Calendar feed' : 'Full API'}
+                    </span>
+                  </p>
                   <p className="text-xs text-muted-foreground">
                     Prefix: <code>{t.tokenPrefix}...</code> · Created{' '}
                     {new Date(t.createdAt).toLocaleDateString()}

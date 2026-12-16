@@ -68,12 +68,60 @@ describe('ApiTokensSection (#109, #111)', () => {
       expect(screen.getByText('Home Assistant')).toBeInTheDocument();
     });
 
+    // Default scope is full API access (M-4: feed URLs need feed-scoped tokens).
+    expect(mockedTokenApi.create).toHaveBeenCalledWith({
+      name: 'Home Assistant',
+      expiresInDays: undefined,
+      scope: 'full',
+    });
+    expect(screen.getByText(/This is a full-access token/i)).toBeInTheDocument();
+
     const revokeButtons = screen.getAllByRole('button', { name: /revoke/i });
     fireEvent.click(revokeButtons[0]);
 
     await waitFor(() => {
       expect(mockedTokenApi.revoke).toHaveBeenCalledWith('tok-2');
       expect(screen.queryByText('Home Assistant')).not.toBeInTheDocument();
+    });
+  });
+
+  it('creates a calendar-feed token and offers the iCal URL copy button', async () => {
+    mockedTokenApi.list.mockResolvedValue({ data: { tokens: [] } } as any);
+    mockedTokenApi.create.mockResolvedValue({
+      data: {
+        token: 'nom_feed_token_value_123456',
+        record: {
+          id: 'tok-3',
+          name: 'Apple Calendar',
+          tokenPrefix: 'nom_feed_to',
+          scope: 'feed',
+          lastUsedAt: null,
+          expiresAt: null,
+          revokedAt: null,
+          createdAt: '2026-12-04T00:00:00.000Z',
+        },
+      },
+    } as any);
+
+    render(<ApiTokensSection />);
+
+    await waitFor(() => {
+      expect(screen.getByText('No active API tokens yet.')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText(/token name/i), {
+      target: { value: 'Apple Calendar' },
+    });
+    fireEvent.change(screen.getByLabelText(/scope/i), { target: { value: 'feed' } });
+    fireEvent.click(screen.getByRole('button', { name: /create token/i }));
+
+    await waitFor(() => {
+      expect(mockedTokenApi.create).toHaveBeenCalledWith({
+        name: 'Apple Calendar',
+        expiresInDays: undefined,
+        scope: 'feed',
+      });
+      expect(screen.getByRole('button', { name: /copy ical url/i })).toBeInTheDocument();
     });
   });
 });

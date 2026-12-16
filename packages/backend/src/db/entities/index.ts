@@ -23,5 +23,6 @@ export { RecipeView } from './RecipeView';
 export { RecipeShare } from './RecipeShare';
 export { FeedbackReport } from './FeedbackReport';
 export { ApiToken } from './ApiToken';
+export type { ApiTokenScope } from './ApiToken';
 export { Webhook } from './Webhook';
 export { WebhookDelivery } from './WebhookDelivery';

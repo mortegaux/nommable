@@ -1,15 +1,17 @@
 import crypto from 'node:crypto';
 import { IsNull } from 'typeorm';
 import { AppDataSource } from '../../db/data-source';
-import { ApiToken, User } from '../../db/entities';
+import { ApiToken, ApiTokenScope, User } from '../../db/entities';
 import { logger } from '../../utils/logger';
 
 const TOKEN_PREFIX = 'nom_';
+const VALID_SCOPES: readonly ApiTokenScope[] = ['full', 'feed'];
 
 export interface ApiTokenPublic {
   id: string;
   name: string;
   tokenPrefix: string;
+  scope: ApiTokenScope;
   lastUsedAt: Date | null;
   expiresAt: Date | null;
   revokedAt: Date | null;
@@ -25,6 +27,7 @@ function toPublic(record: ApiToken): ApiTokenPublic {
     id: record.id,
     name: record.name,
     tokenPrefix: record.tokenPrefix,
+    scope: record.scope === 'feed' ? 'feed' : 'full',
     lastUsedAt: record.lastUsedAt ?? null,
     expiresAt: record.expiresAt ?? null,
     revokedAt: record.revokedAt ?? null,
@@ -40,11 +43,15 @@ export class ApiTokenService {
   static async createToken(
     userId: string,
     name: string,
-    expiresInDays?: number | null
+    expiresInDays?: number | null,
+    scope: ApiTokenScope = 'full'
   ): Promise<{ token: string; record: ApiTokenPublic }> {
     const trimmedName = name.trim();
     if (!trimmedName) {
       throw new Error('Token name is required');
+    }
+    if (!VALID_SCOPES.includes(scope)) {
+      throw new Error('Token scope must be "full" or "feed"');
     }
 
     const rawToken = `${TOKEN_PREFIX}${crypto.randomBytes(32).toString('hex')}`;
@@ -62,6 +69,7 @@ export class ApiTokenService {
       name: trimmedName,
       tokenPrefix,
       tokenHash,
+      scope,
       expiresAt,
     });
     const saved = await repo.save(entity);
@@ -91,7 +99,16 @@ export class ApiTokenService {
     return true;
   }
 
-  static async verifyToken(rawToken: string): Promise<User | null> {
+  /**
+   * Verify a raw token. When `expectedScope` is provided, the token must
+   * carry exactly that scope (audit finding M-4): full-scope tokens must
+   * not be accepted by feed-only routes, and feed tokens must not unlock
+   * the general API.
+   */
+  static async verifyToken(
+    rawToken: string,
+    expectedScope?: ApiTokenScope
+  ): Promise<User | null> {
     if (!this.isApiTokenFormat(rawToken)) {
       return null;
     }
@@ -110,6 +127,12 @@ export class ApiTokenService {
     }
     if (!record.user) {
       return null;
+    }
+    if (expectedScope) {
+      const recordScope: ApiTokenScope = record.scope === 'feed' ? 'feed' : 'full';
+      if (recordScope !== expectedScope) {
+        return null;
+      }
     }
 
     // Best-effort update of lastUsedAt without blocking the API response.

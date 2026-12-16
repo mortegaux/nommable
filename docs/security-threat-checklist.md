@@ -56,6 +56,7 @@ authenticated user probing the server's network.
 | Role escalation                                     | Roles come from the app DB row, never the token; `requireAdmin`/`requireRole` check `req.userRole`                                   | `api/middleware/auth.ts`, `api/middleware/role.ts` (Reviewed)                         |
 | Admin endpoints exposed to non-admins               | Admin routes sit behind `authMiddleware + requireAdmin`                                                                              | `api/routes/user.routes.ts` and other admin routes (Reviewed)                         |
 | Session token in `localStorage` (XSS exfiltration)  | **Accepted, deliberate** (re-reviewed #130). The SPA sends the Better Auth session token as `Authorization: Bearer` from `localStorage`. No `innerHTML`/`dangerouslySetInnerHTML` sinks exist in the frontend and uploads are served as inert MIME types (§2), which bounds the XSS surface. httpOnly cookies would need CSRF tokens + same-site configuration (arbitrary LAN origins), so this remains a documented tradeoff. | `packages/frontend/src/services/api.ts`, `store/auth.store.ts` (Reviewed)             |
+| Full-scope API token in a calendar feed URL (leaks via logs/history/calendar-server storage) | API tokens carry a scope: `full` (general API, Bearer header only) or `feed` (read-only, accepted only by the two iCal feed routes). `authMiddleware` rejects feed tokens; `feedAuthMiddleware` rejects full tokens with an actionable 403. | `services/auth/api-token.service.ts`, `api/middleware/auth.ts`, `api/routes/meal-plan.routes.ts` (Verified: `api-token.test.ts`, `ical-feed.test.ts`) |
 
 ## 5. Secrets & config
 
@@ -76,6 +77,7 @@ authenticated user probing the server's network.
 | HSTS disabled                                                       | **Accepted, deliberate** (re-reviewed #130). Plain-HTTP self-hosted LAN access is supported; operators behind HTTPS should terminate TLS at their reverse proxy, which can set HSTS there (the app cannot detect upstream TLS reliably). | `app.ts` (Reviewed)          |
 | Swagger docs public                                                 | Gated since #130: `/api/docs` mounts only when `config.swagger.enabled` — on in dev/test, **off by default in production**; override with `SWAGGER_ENABLED=true|false`.                                                | `app.ts`, `config/index.ts` (Verified: `swagger-gate.routes.test.ts`) |
 | Body-size DoS                                                       | `express.json()` / `urlencoded()` defaults (100 KB) apply to JSON bodies; multipart uploads are capped by multer (see §2)                                                                                     | `app.ts` (Reviewed)          |
+| SMTP credentials sent over unvalidated TLS (MITM harvests AUTH LOGIN) | TLS certificates are always verified on both the direct-TLS and STARTTLS paths; `SMTP_ALLOW_SELF_SIGNED=true` is an explicit opt-out for self-signed LAN mail servers, and cert failures return actionable guidance | `services/email/email.service.ts` (Reviewed) |
 
 ## 7. Error handling & first-boot races (#130)
 

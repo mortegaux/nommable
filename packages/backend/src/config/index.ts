@@ -60,6 +60,12 @@ interface Config {
     user: string | undefined;
     pass: string | undefined;
     from: string;
+    /**
+     * Opt-in escape hatch for LAN SMTP servers with self-signed certificates.
+     * TLS certificate validation is enforced by default; this must be
+     * explicitly enabled (SMTP_ALLOW_SELF_SIGNED=true) to disable it.
+     */
+    allowSelfSigned: boolean;
   };
   coordinator: {
     url: string | undefined;
@@ -221,6 +227,7 @@ export const config: Config = {
     user: process.env.SMTP_USER || undefined,
     pass: process.env.SMTP_PASS || undefined,
     from: process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@nommable.local',
+    allowSelfSigned: process.env.SMTP_ALLOW_SELF_SIGNED === 'true',
   },
   coordinator: {
     url: (process.env.COORDINATOR_URL || '').trim().replace(/\/+$/, '') || undefined,
