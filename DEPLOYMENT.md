@@ -90,7 +90,7 @@ at `/setup` to create the admin account.
 
 | Variable | Purpose | Generate |
 |---|---|---|
-| `BETTER_AUTH_SECRET` | Session signing secret (min 32 chars). `JWT_SECRET` is accepted as a legacy alias if `BETTER_AUTH_SECRET` is unset. | `openssl rand -hex 32` |
+| `BETTER_AUTH_SECRET` | Session signing secret (min 32 chars). `JWT_SECRET` is accepted as a legacy alias if `BETTER_AUTH_SECRET` is unset. If it is left unset, the server refuses to bind any host other than localhost (the repo's dev default is public knowledge). | `openssl rand -hex 32` |
 | `ENCRYPTION_KEY` | Encrypts stored AI keys / SMTP passwords (exactly 64 hex chars) | `openssl rand -hex 32` |
 
 Optional but recommended:
@@ -101,7 +101,7 @@ Optional but recommended:
 | `ADMIN_USERNAME` | `admin` | Only used with `SEED_ADMIN_ON_BOOT=true` (below) |
 | `ADMIN_PASSWORD` | _(empty)_ | Only used with `SEED_ADMIN_ON_BOOT=true` (below) |
 | `SEED_ADMIN_ON_BOOT` | _(unset)_ | Set to `true` to seed the admin account from `ADMIN_USERNAME` / `ADMIN_PASSWORD` on boot. When unset (the default), the admin account is created through the first-run onboarding wizard, and `ADMIN_USERNAME` / `ADMIN_PASSWORD` are ignored. |
-| `CORS_ORIGIN` | `http://localhost:8992` | Allowed origin for the frontend — set to your public URL in production |
+| `CORS_ORIGIN` | `http://localhost:8992` | Allowed origin for the frontend — set to your public URL in production. Invitation emails also build their links from this value, so it must be the URL users actually visit. |
 | `DB_PATH` | `/data/nommable.db` in Docker, `./nommable.db` locally | SQLite database file path |
 | `SMTP_*` | _(unset)_ | Email for invitations (also configurable in Admin Settings). SMTP TLS certificates are always verified; set `SMTP_ALLOW_SELF_SIGNED=true` only for a self-signed cert on a trusted LAN mail server. |
 | `FEEDBACK_FORWARD_URL` | _(unset)_ | Optional receiver for anonymized feedback forwarding. Only used when an admin enables "Share anonymous feedback with Nommable developers" (default OFF). Payload: feedback text/category, app version, route, viewport, user-agent — no PII or instance identifiers. |
