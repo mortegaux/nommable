@@ -7,7 +7,7 @@ import { AppError } from '../middleware';
 import { assertSafeAiBaseUrl } from '../../utils/ssrf-guard';
 import { encrypt, safeDecrypt } from '../../utils/crypto';
 import { logger } from '../../utils/logger';
-import { AIMode } from '@nommable/shared';
+import { AIMode, AIProvider } from '@nommable/shared';
 
 const AI_MODES: AIMode[] = ['shared', 'per-user'];
 const USER_PROVIDERS = ['openai', 'anthropic', 'google', 'ollama', 'openrouter'];
@@ -20,8 +20,9 @@ const USER_PROVIDERS = ['openai', 'anthropic', 'google', 'ollama', 'openrouter']
 async function assertBaseUrlOrThrow(raw: string): Promise<void> {
   try {
     await assertSafeAiBaseUrl(raw);
-  } catch (err: any) {
-    throw new AppError(400, err?.message || 'Invalid AI base URL');
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : '';
+    throw new AppError(400, message || 'Invalid AI base URL');
   }
 }
 
@@ -241,11 +242,11 @@ export class AIController {
         baseUrl,
       });
       res.json(result);
-    } catch (error: any) {
+    } catch (error: unknown) {
       logger.error({ err: error }, 'Error in AIController.testConnection');
       res.json({
         success: false,
-        message: error.message || 'Failed to test AI connection',
+        message: (error instanceof Error && error.message) || 'Failed to test AI connection',
       });
     }
   }
@@ -301,7 +302,9 @@ export class AIController {
 
   async listModels(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const provider = ((req.query.provider as string) || req.body?.provider) as any;
+      // Request body is unvalidated input; AIService fails with a clear error
+      // for unknown provider strings, so a cast is safe here.
+      const provider = ((req.query.provider as string) || req.body?.provider) as AIProvider;
       const apiKey = req.body?.apiKey;
       const baseUrl = (req.query.baseUrl as string) || req.body?.baseUrl;
       const refresh = req.query.refresh === 'true' || req.body?.refresh === true;
@@ -516,9 +519,9 @@ export class AIController {
         baseUrl: effectiveBaseUrl,
       });
       res.json(result);
-    } catch (error: any) {
+    } catch (error: unknown) {
       logger.error({ err: error }, 'Error in AIController.testMyConfig');
-      next(error);
+      next(error instanceof Error ? error : new Error(String(error)));
     }
   }
 }

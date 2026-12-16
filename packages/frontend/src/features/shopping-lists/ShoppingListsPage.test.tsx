@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
+import type { AxiosResponse } from 'axios';
+import type { ShoppingList, UserPreferences, MissingIngredient } from '@nommable/shared';
 import ShoppingListsPage from './ShoppingListsPage';
 import { MealPlanShoppingListIntegration } from '../meal-plans/MealPlanShoppingListIntegration';
 import { shoppingListApi, mealPlanApi, preferencesApi } from '@/services/api';
@@ -29,7 +31,7 @@ const mockedShoppingListApi = vi.mocked(shoppingListApi);
 const mockedMealPlanApi = vi.mocked(mealPlanApi);
 const mockedPreferencesApi = vi.mocked(preferencesApi);
 
-const list1 = {
+const list1: ShoppingList = {
   id: 'list-1',
   userId: 'user-1',
   name: 'Weekly Groceries',
@@ -49,7 +51,7 @@ const list1 = {
   updatedAt: new Date(),
 };
 
-const list2 = {
+const list2: ShoppingList = {
   id: 'list-2',
   userId: 'user-1',
   name: 'Meal Plan Ingredients',
@@ -69,7 +71,7 @@ const list2 = {
   updatedAt: new Date(),
 };
 
-const list3 = {
+const list3: ShoppingList = {
   id: 'list-3',
   userId: 'user-1',
   name: 'Merged Items',
@@ -95,7 +97,7 @@ const list3 = {
 
 // Issue #22 fixtures: an item flagged as already in the pantry, and a
 // two-category list for exercising the custom category order.
-const list4 = {
+const list4: ShoppingList = {
   id: 'list-4',
   userId: 'user-1',
   name: 'Baking List',
@@ -116,7 +118,7 @@ const list4 = {
   updatedAt: new Date(),
 };
 
-const list5 = {
+const list5: ShoppingList = {
   id: 'list-5',
   userId: 'user-1',
   name: 'Order Test',
@@ -166,8 +168,10 @@ describe('ShoppingListsPage /shopping-lists/:id routing (issue #54)', () => {
       totalPages: 1,
       page: 1,
       pageSize: 20,
-    } as any);
-    mockedPreferencesApi.getPreferences.mockResolvedValue({ data: {} } as any);
+    });
+    mockedPreferencesApi.getPreferences.mockResolvedValue({
+      data: {},
+    } as AxiosResponse<UserPreferences>);
   });
 
   it('selects the list addressed by the URL id instead of the first list', async () => {
@@ -228,7 +232,7 @@ describe('ShoppingListsPage /shopping-lists/:id routing (issue #54)', () => {
       totalPages: 1,
       page: 1,
       pageSize: 20,
-    } as any);
+    });
     renderShoppingLists('/shopping-lists/list-3');
 
     await waitFor(() => expect(screen.getByText(/Onion/)).toBeTruthy());
@@ -244,7 +248,7 @@ describe('ShoppingListsPage /shopping-lists/:id routing (issue #54)', () => {
       totalPages: 1,
       page: 1,
       pageSize: 20,
-    } as any);
+    });
     renderShoppingLists('/shopping-lists/list-4');
 
     await waitFor(() => expect(screen.getByText(/Flour/)).toBeTruthy());
@@ -255,14 +259,14 @@ describe('ShoppingListsPage /shopping-lists/:id routing (issue #54)', () => {
   it('sorts categories by the saved shoppingCategoryOrder preference (#22)', async () => {
     mockedPreferencesApi.getPreferences.mockResolvedValue({
       data: { shoppingCategoryOrder: ['Dairy', 'Produce'] },
-    } as any);
+    } as AxiosResponse<UserPreferences>);
     mockedShoppingListApi.getAll.mockResolvedValue({
       data: [list5],
       total: 1,
       totalPages: 1,
       page: 1,
       pageSize: 20,
-    } as any);
+    });
     renderShoppingLists('/shopping-lists/list-5');
 
     await waitFor(() => expect(screen.getByText(/Milk/)).toBeTruthy());
@@ -281,8 +285,10 @@ describe('ShoppingListsPage /shopping-lists/:id routing (issue #54)', () => {
       totalPages: 1,
       page: 1,
       pageSize: 20,
-    } as any);
-    mockedPreferencesApi.updatePreferences.mockResolvedValue({ data: {} } as any);
+    });
+    mockedPreferencesApi.updatePreferences.mockResolvedValue({
+      data: {},
+    } as AxiosResponse<UserPreferences>);
     renderShoppingLists('/shopping-lists/list-5');
 
     await waitFor(() => expect(screen.getByText(/Milk/)).toBeTruthy());
@@ -342,14 +348,15 @@ describe('MealPlanShoppingListIntegration add-to-shopping-list flow (issue #54)'
             recipeId: 'recipe-1',
           },
         ],
+        count: 1,
       },
-    } as any);
+    } as AxiosResponse<{ missingIngredients: MissingIngredient[]; count: number }>);
     mockedMealPlanApi.addToShoppingList.mockResolvedValue({
       data: {
         message: 'Added to shopping list',
         shoppingList: { id: 'list-2' },
       },
-    } as any);
+    } as AxiosResponse<{ message: string; shoppingList?: { id: string } }>);
   });
 
   it('navigates to /shopping-lists/<id>, which the router now serves', async () => {

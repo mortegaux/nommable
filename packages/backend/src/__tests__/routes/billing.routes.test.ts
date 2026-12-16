@@ -4,7 +4,11 @@ import billingRoutes from '../../api/routes/billing.routes';
 import { coordinatorClient } from '../../services/coordinator/coordinator.client';
 
 jest.mock('../../api/middleware', () => ({
-  authMiddleware: (req: any, _res: any, next: any) => {
+  authMiddleware: (
+    req: { userId?: string },
+    _res: unknown,
+    next: () => void
+  ) => {
     req.userId = 'user-test-1';
     next();
   },

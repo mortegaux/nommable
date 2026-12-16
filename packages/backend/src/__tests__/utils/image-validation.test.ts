@@ -5,18 +5,31 @@
 import { detectImageType, ALLOWED_MIMES } from '../../utils/image-validation';
 import { validateImageContent } from '../../api/middleware/upload';
 
-function mockFile(buffer: Buffer): any {
-  return { buffer, originalname: 'upload.jpg', mimetype: 'image/jpeg' };
+type MockFile = Express.Multer.File & { buffer: Buffer };
+
+function mockFile(buffer: Buffer): MockFile {
+  return {
+    buffer,
+    originalname: 'upload.jpg',
+    mimetype: 'image/jpeg',
+    fieldname: 'file',
+    encoding: '7bit',
+    size: buffer.length,
+    path: '',
+    filename: '',
+    destination: '',
+  } as MockFile;
 }
 
-function runValidation(files: any[]): Promise<{ status?: number; message?: string }> {
+function runValidation(files: MockFile[]): Promise<{ status?: number; message?: string }> {
   return new Promise((resolve) => {
-    const req: any = { file: undefined, files };
-    const next = (err?: any) => {
-      if (err) resolve({ status: err.statusCode, message: err.message });
+    const req = { file: undefined, files } as unknown as Parameters<typeof validateImageContent>[0];
+    const next = ((err?: unknown) => {
+      const e = err as Error & { statusCode?: number } | undefined;
+      if (e) resolve({ status: e.statusCode, message: e.message });
       else resolve({});
-    };
-    validateImageContent(req, {} as any, next);
+    }) as Parameters<typeof validateImageContent>[2];
+    validateImageContent(req, {} as Parameters<typeof validateImageContent>[1], next);
   });
 }
 

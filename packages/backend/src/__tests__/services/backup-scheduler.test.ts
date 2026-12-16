@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { BackupSchedulerService } from '../../services/backup/backup-scheduler.service';
+import type { BackupManifest } from '@nommable/shared';
 
 describe('BackupSchedulerService (#113)', () => {
   let tmpRoot: string;
@@ -25,7 +26,7 @@ describe('BackupSchedulerService (#113)', () => {
       return {
         archivePath,
         tmpDir,
-        manifest: {} as any,
+        manifest: {} as BackupManifest,
       };
     };
   }
@@ -74,7 +75,7 @@ describe('BackupSchedulerService (#113)', () => {
       const tmpDir = fs.mkdtempSync(path.join(tmpRoot, 'slow-'));
       const archivePath = path.join(tmpDir, 'backup.zip');
       fs.writeFileSync(archivePath, 'PK\x03\x04slow');
-      return { archivePath, tmpDir, manifest: {} as any };
+      return { archivePath, tmpDir, manifest: {} as BackupManifest };
     };
 
     const scheduler = new BackupSchedulerService({

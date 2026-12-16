@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import type { AxiosResponse } from 'axios';
+import type { PantryItem, PantryLocationInfo } from '@nommable/shared';
 import PantryPage from '../features/pantry/PantryPage';
 import { pantryApi } from '@/services/api';
 
@@ -26,47 +28,60 @@ vi.mock('@/hooks/useAIStatus', () => ({
   AISetupBadge: () => <span>AI Setup</span>,
 }));
 
-const mockItems = [
+/** Build a mock AxiosResponse so mocked API calls stay type-checked. */
+function mockResponse<T>(data: T): AxiosResponse<T> {
+  return {
+    data,
+    status: 200,
+    statusText: 'OK',
+    headers: {},
+    config: {} as AxiosResponse<T>['config'],
+  };
+}
+
+const mockItems: PantryItem[] = [
   {
     id: 'item-1',
+    userId: 'user-1',
     name: 'Basmati Rice',
     quantity: 2,
     unit: 'kg',
     category: 'Grains & Pasta',
     location: 'Pantry',
     isLowStock: false,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    createdAt: new Date(),
+    updatedAt: new Date(),
   },
   {
     id: 'item-2',
+    userId: 'user-1',
     name: 'Whole Milk',
     quantity: 0.5,
     unit: 'L',
     category: 'Dairy',
     location: 'Refrigerator',
     isLowStock: true,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    createdAt: new Date(),
+    updatedAt: new Date(),
   },
 ];
 
-const mockLocations = [
-  { name: 'Pantry', isDefault: true, itemCount: 1 },
-  { name: 'Refrigerator', isDefault: true, itemCount: 1 },
-  { name: 'Freezer', isDefault: true, itemCount: 0 },
-  { name: 'Spice Rack', isDefault: true, itemCount: 0 },
-  { name: 'Cabinet', isDefault: true, itemCount: 0 },
-  { name: 'Other', isDefault: true, itemCount: 0 },
+const mockLocations: PantryLocationInfo[] = [
+  { id: 'loc-1', name: 'Pantry', isDefault: true, itemCount: 1 },
+  { id: 'loc-2', name: 'Refrigerator', isDefault: true, itemCount: 1 },
+  { id: 'loc-3', name: 'Freezer', isDefault: true, itemCount: 0 },
+  { id: 'loc-4', name: 'Spice Rack', isDefault: true, itemCount: 0 },
+  { id: 'loc-5', name: 'Cabinet', isDefault: true, itemCount: 0 },
+  { id: 'loc-6', name: 'Other', isDefault: true, itemCount: 0 },
 ];
 
 describe('PantryPage (#30, #31, #32, #33)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    (pantryApi.getAll as any).mockResolvedValue({ data: mockItems });
-    (pantryApi.getExpiring as any).mockResolvedValue({ data: [] });
-    (pantryApi.getLowStock as any).mockResolvedValue({ data: [mockItems[1]] });
-    (pantryApi.getLocations as any).mockResolvedValue({ data: mockLocations });
+    vi.mocked(pantryApi.getAll).mockResolvedValue(mockResponse<PantryItem[]>(mockItems));
+    vi.mocked(pantryApi.getExpiring).mockResolvedValue(mockResponse<PantryItem[]>([]));
+    vi.mocked(pantryApi.getLowStock).mockResolvedValue(mockResponse<PantryItem[]>([mockItems[1]]));
+    vi.mocked(pantryApi.getLocations).mockResolvedValue(mockResponse<PantryLocationInfo[]>(mockLocations));
   });
 
   it('renders pantry items in responsive grid with prominent low-stock visual distinction (#30)', async () => {
@@ -99,7 +114,7 @@ describe('PantryPage (#30, #31, #32, #33)', () => {
     expect(lowStockBtn).toHaveAttribute('title', 'Low stock — tap to clear flag');
 
     // Click toggle
-    (pantryApi.toggleLowStock as any).mockResolvedValue({ data: { ...mockItems[1], isLowStock: false } });
+    vi.mocked(pantryApi.toggleLowStock).mockResolvedValue(mockResponse<PantryItem>({ ...mockItems[1], isLowStock: false }));
     fireEvent.click(lowStockBtn);
     expect(pantryApi.toggleLowStock).toHaveBeenCalledWith('item-2');
   });
@@ -124,7 +139,7 @@ describe('PantryPage (#30, #31, #32, #33)', () => {
     const qtyInput = screen.getByLabelText('Quantity *');
     fireEvent.change(qtyInput, { target: { value: '3.5' } });
 
-    (pantryApi.update as any).mockResolvedValue({ data: { ...mockItems[0], quantity: 3.5 } });
+    vi.mocked(pantryApi.update).mockResolvedValue(mockResponse<PantryItem>({ ...mockItems[0], quantity: 3.5 }));
     const saveBtn = screen.getByRole('button', { name: 'Save changes' });
     fireEvent.click(saveBtn);
 

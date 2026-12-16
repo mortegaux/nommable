@@ -34,14 +34,14 @@ const jpegBytes = Buffer.concat([
 ]);
 
 describe('OpenRouterProvider', () => {
-  let capturedClientOptions: any;
+  let capturedClientOptions: { apiKey?: string; baseURL?: string };
   let mockChatCreate: jest.Mock;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    capturedClientOptions = undefined;
+    capturedClientOptions = {};
     mockChatCreate = jest.fn();
-    MockedOpenAI.mockImplementation((opts: any) => {
+    MockedOpenAI.mockImplementation((opts: { apiKey?: string; baseURL?: string }) => {
       capturedClientOptions = opts;
       return { chat: { completions: { create: mockChatCreate } } };
     });
@@ -63,13 +63,13 @@ describe('OpenRouterProvider', () => {
 
     it('defaults to the documented vision-capable text model', () => {
       const provider = new OpenRouterProvider('sk-or-test-key');
-      expect((provider as any).model).toBe(OPENROUTER_DEFAULT_TEXT_MODEL);
+      expect((provider as unknown as { model: string }).model).toBe(OPENROUTER_DEFAULT_TEXT_MODEL);
       expect(OPENROUTER_DEFAULT_TEXT_MODEL).toBe('openai/gpt-6-luna');
     });
 
     it('honors an explicit model override', () => {
       const provider = new OpenRouterProvider('sk-or-test-key', 'anthropic/claude-sonnet-4');
-      expect((provider as any).model).toBe('anthropic/claude-sonnet-4');
+      expect((provider as unknown as { model: string }).model).toBe('anthropic/claude-sonnet-4');
     });
 
     it('sends recipe generation through the OpenRouter-routed client', async () => {
@@ -115,13 +115,13 @@ describe('OpenRouterProvider', () => {
   describe('vision model resolution', () => {
     it('keeps a vision-capable configured model for image-input calls', () => {
       const provider = new OpenRouterProvider('sk-or-test-key', 'google/gemini-2.5-flash');
-      expect((provider as any).resolveVisionModel()).toBe('google/gemini-2.5-flash');
+      expect((provider as unknown as { resolveVisionModel(): string }).resolveVisionModel()).toBe('google/gemini-2.5-flash');
       expect(console.warn).not.toHaveBeenCalled();
     });
 
     it('falls back to the documented default for text-only models', () => {
       const provider = new OpenRouterProvider('sk-or-test-key', 'deepseek/deepseek-chat');
-      expect((provider as any).resolveVisionModel()).toBe(OPENROUTER_DEFAULT_TEXT_MODEL);
+      expect((provider as unknown as { resolveVisionModel(): string }).resolveVisionModel()).toBe(OPENROUTER_DEFAULT_TEXT_MODEL);
       expect(console.warn).toHaveBeenCalled();
     });
   });

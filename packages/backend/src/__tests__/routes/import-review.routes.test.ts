@@ -203,12 +203,12 @@ describe('Import review & repair queue (issue #20)', () => {
 
       expect(res.body).toHaveLength(2);
       // Order within the same second is not deterministic; assert content.
-      const urlEntry = res.body.find((e: any) => e.sourceType === 'url');
-      const textEntry = res.body.find((e: any) => e.sourceType === 'text');
-      expect(urlEntry.errorMessage).toBe('Could not read page');
-      expect(urlEntry.sourceRef).toBe('https://example.com/fail1');
-      expect(textEntry.errorMessage).toBe('Extraction failed');
-      expect(textEntry.retryCount).toBe(2);
+      const urlEntry = (res.body as FailedImport[]).find((e) => e.sourceType === 'url');
+      const textEntry = (res.body as FailedImport[]).find((e) => e.sourceType === 'text');
+      expect(urlEntry?.errorMessage).toBe('Could not read page');
+      expect(urlEntry?.sourceRef).toBe('https://example.com/fail1');
+      expect(textEntry?.errorMessage).toBe('Extraction failed');
+      expect(textEntry?.retryCount).toBe(2);
     });
 
     it('does not list other users\' failed imports', async () => {
@@ -314,11 +314,11 @@ describe('Import review & repair queue (issue #20)', () => {
         .set('Authorization', `Bearer ${token}`)
         .expect(200);
 
-      const queued = res.body.find((r: any) => r.id === saved.id);
+      const queued = (res.body as Recipe[]).find((r) => r.id === saved.id);
       expect(queued).toBeDefined();
-      expect(queued.importConfidence).toBeDefined();
-      expect(queued.importConfidence.confidenceScore).toBe(0.4);
-      expect(queued.importConfidence.issues[0].field).toBe('ingredients');
+      expect(queued?.importConfidence).toBeDefined();
+      expect(queued?.importConfidence?.confidenceScore).toBe(0.4);
+      expect(queued?.importConfidence?.issues[0].field).toBe('ingredients');
     });
   });
 });

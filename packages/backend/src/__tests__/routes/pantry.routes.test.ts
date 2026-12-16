@@ -3,7 +3,7 @@ import { createApp } from '../../app';
 import { createTestToken } from '../helpers/auth';
 import { AppDataSource } from '../../db/data-source';
 import { User } from '../../db/entities';
-import { UserRole } from '@nommable/shared';
+import { UserRole, type PantryItem, type PantryLocationInfo } from '@nommable/shared';
 
 const app = createApp();
 const TEST_USER_ID = 'bbbbbbbb-2222-2222-2222-000000000088';
@@ -99,7 +99,7 @@ describe('Pantry API Routes', () => {
         .expect(200);
 
       expect(Array.isArray(res.body)).toBe(true);
-      const names = res.body.map((l: any) => l.name);
+      const names = (res.body as PantryLocationInfo[]).map((l) => l.name);
       expect(names).toContain('Pantry');
       expect(names).toContain('Refrigerator');
       expect(names).toContain('Freezer');
@@ -137,9 +137,9 @@ describe('Pantry API Routes', () => {
         .set('Authorization', `Bearer ${token}`)
         .expect(200);
 
-      const cellarLoc1 = listRes1.body.find((l: any) => l.name === 'Cellar');
+      const cellarLoc1 = (listRes1.body as PantryLocationInfo[]).find((l) => l.name === 'Cellar');
       expect(cellarLoc1).toBeDefined();
-      expect(cellarLoc1.itemCount).toBe(1);
+      expect(cellarLoc1?.itemCount).toBe(1);
 
       // 4. Rename location from 'Cellar' to 'Wine Cellar'
       await request(app)
@@ -154,8 +154,8 @@ describe('Pantry API Routes', () => {
         .set('Authorization', `Bearer ${token}`)
         .expect(200);
 
-      const updatedItem = getItemsRes.body.find((i: any) => i.id === itemId);
-      expect(updatedItem.location).toBe('Wine Cellar');
+      const updatedItem = (getItemsRes.body as PantryItem[]).find((i) => i.id === itemId);
+      expect(updatedItem?.location).toBe('Wine Cellar');
 
       // 5. Delete location with transfer to 'Pantry'
       await request(app)
@@ -169,8 +169,8 @@ describe('Pantry API Routes', () => {
         .set('Authorization', `Bearer ${token}`)
         .expect(200);
 
-      const transferredItem = getItemsRes2.body.find((i: any) => i.id === itemId);
-      expect(transferredItem.location).toBe('Pantry');
+      const transferredItem = (getItemsRes2.body as PantryItem[]).find((i) => i.id === itemId);
+      expect(transferredItem?.location).toBe('Pantry');
 
       // Cleanup
       await request(app)

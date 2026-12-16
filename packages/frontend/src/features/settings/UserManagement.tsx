@@ -25,13 +25,7 @@ import {
   UserCheck,
   Settings,
 } from 'lucide-react';
-
-/** API error message extraction for `unknown` catch variables (axios errors). */
-function apiErrorMessage(err: unknown, fallback: string): string {
-  return (
-    (err as { response?: { data?: { error?: string } } })?.response?.data?.error || fallback
-  );
-}
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 
 export function UserManagement() {
   const currentUser = useAuthStore((state) => state.user);

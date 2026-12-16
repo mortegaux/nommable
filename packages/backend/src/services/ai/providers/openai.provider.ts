@@ -8,6 +8,7 @@ import {
   MealPlanGenerationOptions,
   MealPlanSuggestion,
   ImageInput,
+  ProviderError,
 } from '../types';
 
 export class OpenAIProvider implements IAIProvider {
@@ -47,14 +48,15 @@ export class OpenAIProvider implements IAIProvider {
         success: false,
         message: 'Unexpected response from OpenAI',
       };
-    } catch (error: any) {
-      if (error.status === 401) {
+    } catch (err: unknown) {
+      const error = err instanceof Error ? (err as ProviderError) : undefined;
+      if (error?.status === 401) {
         return {
           success: false,
           message: 'Invalid API key',
         };
       }
-      if (error.status === 404) {
+      if (error?.status === 404) {
         return {
           success: false,
           message: `Model "${this.model}" not found`,
@@ -62,7 +64,7 @@ export class OpenAIProvider implements IAIProvider {
       }
       return {
         success: false,
-        message: error.message || 'Failed to connect to OpenAI',
+        message: error?.message || 'Failed to connect to OpenAI',
       };
     }
   }
@@ -93,7 +95,7 @@ export class OpenAIProvider implements IAIProvider {
     return JSON.parse(content);
   }
 
-  async enhanceRecipe(recipe: any, enhancementType: string): Promise<string> {
+  async enhanceRecipe(recipe: unknown, enhancementType: string): Promise<string> {
     const { systemPrompt, userPrompt } = buildEnhancePrompts(recipe, enhancementType);
 
     const response = await this.client.chat.completions.create({
@@ -186,7 +188,9 @@ Return a JSON object with: title, description, servings, prepTime (minutes), coo
 If the recipe spans multiple images, combine all information into one complete recipe.`;
 
     // Convert images to OpenAI format
-    const content: Array<any> = [{ type: 'text', text: userPrompt }];
+    const content: OpenAI.Chat.Completions.ChatCompletionContentPart[] = [
+      { type: 'text', text: userPrompt },
+    ];
 
     for (const image of images) {
       const base64Data = image.data instanceof Buffer
@@ -429,25 +433,26 @@ Return a JSON object with an "items" array.`;
       throw new Error('No image URL or base64 data returned from OpenAI');
     };
 
-    let lastError: any = null;
+    let lastError: ProviderError | null = null;
     for (const model of modelsToTry) {
       try {
         return await generateWithModel(model);
-      } catch (err: any) {
-        lastError = err;
-        const msg = String(err.message || err.error?.message || '').toLowerCase();
+      } catch (err: unknown) {
+        const error = (err instanceof Error ? err : new Error(String(err))) as ProviderError;
+        lastError = error;
+        const msg = String(error.message || '').toLowerCase();
         const isModelMissing =
           msg.includes('does not exist') ||
           msg.includes('model_not_found') ||
           msg.includes('not found') ||
           msg.includes('the model') ||
-          err.status === 404 ||
-          (err.status === 400 && (msg.includes('model') || msg.includes('retired')));
+          error.status === 404 ||
+          (error.status === 400 && (msg.includes('model') || msg.includes('retired')));
 
         if (!isModelMissing) {
-          throw err;
+          throw error;
         }
-        console.warn(`OpenAI image generation failed with model ${model}:`, err.message || msg);
+        console.warn(`OpenAI image generation failed with model ${model}:`, error.message || msg);
       }
     }
 

@@ -37,7 +37,7 @@ describe('Setup completion is atomic under concurrency (#130)', () => {
 
     const countSpy = jest
       .spyOn(userRepo, 'count')
-      .mockImplementation(async (options?: any) => {
+      .mockImplementation(async (options?: Parameters<typeof userRepo.count>[0]) => {
         countCalls += 1;
         if (countCalls === 1) {
           // Hold request A's check until request B has checked too (the
@@ -76,7 +76,7 @@ describe('Setup completion is atomic under concurrency (#130)', () => {
     const statuses = [resA.status, resB.status].sort();
     expect(statuses).toEqual([201, 403]);
 
-    const adminCount = await originalCount({ where: { role: UserRole.ADMIN } } as any);
+    const adminCount = await originalCount({ where: { role: UserRole.ADMIN } });
     expect(adminCount).toBe(1);
 
     const loser = resA.status === 403 ? resA : resB;

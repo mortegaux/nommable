@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { settingsApi, type SmtpSettings } from '@/services/api';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 import { useAuthStore } from '@/store/auth.store';
 import {
   Mail,
@@ -111,10 +112,10 @@ export function EmailSettings({ onSaved, compact = false }: EmailSettingsProps) 
       setLoading(true);
       const res = await settingsApi.getSmtpSettings();
       applySettingsState(res.data);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setFeedback({
         type: 'error',
-        text: err.response?.data?.error || 'Failed to load SMTP settings',
+        text: apiErrorMessage(err, 'Failed to load SMTP settings'),
       });
     } finally {
       setLoading(false);
@@ -172,10 +173,10 @@ export function EmailSettings({ onSaved, compact = false }: EmailSettingsProps) 
       if (onSaved) {
         onSaved(res.data);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       setFeedback({
         type: 'error',
-        text: err.response?.data?.error || 'Failed to save SMTP settings',
+        text: apiErrorMessage(err, 'Failed to save SMTP settings'),
       });
     } finally {
       setSaving(false);
@@ -210,10 +211,10 @@ export function EmailSettings({ onSaved, compact = false }: EmailSettingsProps) 
         type: res.data.success ? 'success' : 'error',
         text: res.data.message,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       setFeedback({
         type: 'error',
-        text: err.response?.data?.error || 'Failed to send test email',
+        text: apiErrorMessage(err, 'Failed to send test email'),
       });
     } finally {
       setTesting(false);

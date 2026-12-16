@@ -57,7 +57,10 @@ describe('AI base URL SSRF guard (#125)', () => {
     // would "succeed" here and the not-called assertions below catch it.
     postSpy = jest
       .spyOn(axios, 'post')
-      .mockResolvedValue({ status: 200, data: { response: 'hi' } } as any);
+      .mockResolvedValue({
+        status: 200,
+        data: { response: 'hi' },
+      } as Awaited<ReturnType<typeof axios.post>>);
   });
 
   afterEach(() => {

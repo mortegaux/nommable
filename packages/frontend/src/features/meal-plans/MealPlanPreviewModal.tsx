@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Apple, BookOpen, Check, Clock, Loader2, Moon, RefreshCw, Shuffle, Sun, Sunrise, UtensilsCrossed, X, Zap } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { mealPlanApi } from '@/services/api';
+import { mealPlanApi, type MealPlanCommitWithPreview } from '@/services/api';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 import { RecipeBrowserModal } from './RecipeBrowserModal';
 import { useConfirmStore } from '@/store/confirm.store';
 import type { MealPlanPreview, MealSuggestion, Recipe } from '@nommable/shared';
@@ -110,7 +111,7 @@ export function MealPlanPreviewModal({ preview, onClose, onReplaceMeal, onManual
     }
 
     // Update preview
-    (preview as any).mealSuggestions = shuffled;
+    preview.mealSuggestions = shuffled;
 
     // Force re-render
     setError('');
@@ -121,7 +122,7 @@ export function MealPlanPreviewModal({ preview, onClose, onReplaceMeal, onManual
     setError('');
 
     try {
-      const request: any = {
+      const request: MealPlanCommitWithPreview = {
         previewId: preview.previewId,
         name: planName.trim() || `Meal Plan - ${formatDate(sortedDates[0])}`,
         description: planDescription.trim() || undefined,
@@ -133,9 +134,9 @@ export function MealPlanPreviewModal({ preview, onClose, onReplaceMeal, onManual
 
       onClose();
       navigate(`/meal-plans/${mealPlanId}`);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to commit meal plan:', err);
-      setError(err.response?.data?.error || 'Failed to create meal plan');
+      setError(apiErrorMessage(err, 'Failed to create meal plan'));
     } finally {
       setLoading(false);
     }

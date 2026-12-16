@@ -18,6 +18,8 @@ vi.mock('@/hooks/useAIStatus', () => ({
   invalidateAIStatus: vi.fn(),
 }));
 
+type GetModelsParams = Parameters<typeof aiApi.getModels>[0];
+
 const mockedGetConfig = aiApi.getConfig as unknown as ReturnType<typeof vi.fn>;
 const mockedGetModels = aiApi.getModels as unknown as ReturnType<typeof vi.fn>;
 
@@ -36,7 +38,7 @@ const openRouterImageModels = [
 ];
 
 function mockModels() {
-  mockedGetModels.mockImplementation((params: any) => {
+  mockedGetModels.mockImplementation((params: GetModelsParams) => {
     if (params?.type === 'image') {
       return Promise.resolve({ data: { models: openRouterImageModels } });
     }

@@ -300,8 +300,7 @@ export default function GamificationPage() {
               <h2 className="text-xl font-medium text-foreground mb-4">Completed <span className="font-mono text-[13px] font-normal tabular-nums text-muted-foreground">({completed.length})</span></h2>
               <div className="grid gap-4 md:grid-cols-2">
                 {completed.map((achievement) => {
-                  const def = available.find((a) => a.key === achievement.achievementKey) ||
-                    inProgress.find((a) => a.achievementKey === achievement.achievementKey);
+                  const def = available.find((a) => a.key === achievement.achievementKey);
                   if (!def) return null;
                   return (
                     <div
@@ -314,9 +313,9 @@ export default function GamificationPage() {
                             <Trophy className="h-10 w-10 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
                           </div>
                           <div>
-                            <div className="font-medium text-foreground">{(def as any).name || achievement.achievementKey}</div>
+                            <div className="font-medium text-foreground">{def.name || achievement.achievementKey}</div>
                             <div className="text-sm text-muted-foreground">
-                              {(def as any).description || 'Achievement unlocked.'}
+                              {def.description || 'Achievement unlocked.'}
                             </div>
                           </div>
                         </div>
@@ -326,9 +325,9 @@ export default function GamificationPage() {
                       </div>
                       <div className="flex items-center justify-between text-xs text-muted-foreground">
                         <span className={`px-2 py-1 rounded-full capitalize border ${
-                          CATEGORY_COLORS[(def as any).category as keyof typeof CATEGORY_COLORS] || ''
+                          (CATEGORY_COLORS as Record<string, string>)[def.category] || ''
                         }`}>
-                          {(def as any).category}
+                          {def.category}
                         </span>
                         <span className="inline-flex items-center gap-1"><Check className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />Completed</span>
                       </div>

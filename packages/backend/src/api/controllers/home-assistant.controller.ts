@@ -13,7 +13,7 @@ export const homeAssistantController = {
   async getTonightsDinner(req: AuthRequest, res: Response) {
     try {
       res.json(await homeAssistantService.getTonightsDinner(req.userId!));
-    } catch (error: any) {
+    } catch (error: unknown) {
       // Issue #130: never echo raw error internals to clients; log server-side.
       logger.error({ err: error }, 'Home Assistant endpoint failed');
       res.status(500).json({ error: 'Internal server error' });
@@ -23,7 +23,7 @@ export const homeAssistantController = {
   async getLowStock(req: AuthRequest, res: Response) {
     try {
       res.json(await homeAssistantService.getLowStock(req.userId!));
-    } catch (error: any) {
+    } catch (error: unknown) {
       // Issue #130: never echo raw error internals to clients; log server-side.
       logger.error({ err: error }, 'Home Assistant endpoint failed');
       res.status(500).json({ error: 'Internal server error' });
@@ -36,7 +36,7 @@ export const homeAssistantController = {
       const parsed = parseInt(req.query.days as string, 10);
       const windowDays = Number.isNaN(parsed) ? 7 : Math.min(30, Math.max(1, parsed));
       res.json(await homeAssistantService.getExpiring(req.userId!, windowDays));
-    } catch (error: any) {
+    } catch (error: unknown) {
       // Issue #130: never echo raw error internals to clients; log server-side.
       logger.error({ err: error }, 'Home Assistant endpoint failed');
       res.status(500).json({ error: 'Internal server error' });
@@ -46,7 +46,7 @@ export const homeAssistantController = {
   async getShoppingLists(req: AuthRequest, res: Response) {
     try {
       res.json(await homeAssistantService.getShoppingLists(req.userId!));
-    } catch (error: any) {
+    } catch (error: unknown) {
       // Issue #130: never echo raw error internals to clients; log server-side.
       logger.error({ err: error }, 'Home Assistant endpoint failed');
       res.status(500).json({ error: 'Internal server error' });

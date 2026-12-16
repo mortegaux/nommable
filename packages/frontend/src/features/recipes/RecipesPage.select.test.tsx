@@ -4,7 +4,8 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import RecipesPage from './RecipesPage';
 import { recipeApi, taxonomyApi, historyApi, suggestionApi } from '@/services/api';
 import { useConfirmStore } from '@/store/confirm.store';
-import type { Recipe } from '@nommable/shared';
+import type { AxiosResponse } from 'axios';
+import type { Recipe, Taxonomy } from '@nommable/shared';
 
 vi.mock('@/services/api', () => ({
   recipeApi: {
@@ -79,12 +80,23 @@ beforeEach(() => {
     total: RECIPES.length,
     totalPages: 1,
     page: 1,
-  } as any);
-  mockedRecipeApi.bulkDelete.mockResolvedValue(undefined as any);
-  mockedRecipeApi.bulkUpdate.mockResolvedValue(undefined as any);
-  vi.mocked(taxonomyApi).getAll.mockResolvedValue({ data: [] } as any);
-  vi.mocked(historyApi).getRecent.mockResolvedValue([] as any);
-  vi.mocked(suggestionApi).get.mockResolvedValue([] as any);
+    pageSize: 20,
+  });
+  mockedRecipeApi.bulkDelete.mockResolvedValue({
+    data: { deletedCount: 0, message: '' },
+  } as AxiosResponse<{ deletedCount: number; message: string }>);
+  mockedRecipeApi.bulkUpdate.mockResolvedValue({
+    data: { updatedCount: 0, message: '' },
+  } as AxiosResponse<{ updatedCount: number; message: string }>);
+  vi.mocked(taxonomyApi).getAll.mockResolvedValue({
+    data: [],
+    status: 200,
+    statusText: 'OK',
+    headers: {},
+    config: {} as AxiosResponse<Taxonomy[]>['config'],
+  });
+  vi.mocked(historyApi).getRecent.mockResolvedValue([]);
+  vi.mocked(suggestionApi).get.mockResolvedValue([]);
 });
 
 describe('RecipesPage selection rework (#90)', () => {

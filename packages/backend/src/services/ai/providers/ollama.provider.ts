@@ -57,14 +57,17 @@ export class OllamaProvider implements IAIProvider {
         success: false,
         message: 'Unexpected response format from Ollama',
       };
-    } catch (error: any) {
-      if (error.code === 'ECONNREFUSED') {
+    } catch (err: unknown) {
+      const error = err instanceof Error
+        ? (err as Error & { code?: string; response?: { status?: number } })
+        : undefined;
+      if (error?.code === 'ECONNREFUSED') {
         return {
           success: false,
           message: `Cannot connect to Ollama at ${this.baseUrl}. Make sure Ollama is running.`,
         };
       }
-      if (error.response?.status === 404) {
+      if (error?.response?.status === 404) {
         return {
           success: false,
           message: `Model "${this.model}" not found. Pull it with: ollama pull ${this.model}`,
@@ -72,7 +75,7 @@ export class OllamaProvider implements IAIProvider {
       }
       return {
         success: false,
-        message: error.message || 'Failed to connect to Ollama',
+        message: error?.message || 'Failed to connect to Ollama',
       };
     }
   }
@@ -95,7 +98,7 @@ export class OllamaProvider implements IAIProvider {
     return JSON.parse(text);
   }
 
-  async enhanceRecipe(recipe: any, enhancementType: string): Promise<string> {
+  async enhanceRecipe(recipe: unknown, enhancementType: string): Promise<string> {
     const { systemPrompt, userPrompt } = buildEnhancePrompts(recipe, enhancementType);
 
     const response = await this.ollamaPost('/api/generate', {

@@ -39,7 +39,7 @@ beforeEach(() => {
   // WebP/AVIF and non-images all throw "Unsupported image type".
   mockedLoadImage.mockImplementation((buf: Buffer) => {
     if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
-      return Promise.resolve({} as any);
+      return Promise.resolve({} as Awaited<ReturnType<typeof loadImage>>);
     }
     return Promise.reject(new Error('Unsupported image type'));
   });

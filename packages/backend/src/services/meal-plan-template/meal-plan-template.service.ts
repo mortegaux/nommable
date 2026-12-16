@@ -1,3 +1,4 @@
+import { In } from 'typeorm';
 import { AppDataSource } from '../../db/data-source';
 import {
   MealPlanTemplate,
@@ -40,15 +41,15 @@ export class MealPlanTemplateService {
     }
 
     // Calculate duration and convert to day offsets
-    const dates = mealPlan.meals.map((mpr: any) => new Date(mpr.date));
-    const minDate = new Date(Math.min(...dates.map((d: any) => d.getTime())));
-    const maxDate = new Date(Math.max(...dates.map((d: any) => d.getTime())));
+    const dates = mealPlan.meals.map((mpr) => new Date(mpr.date));
+    const minDate = new Date(Math.min(...dates.map((d) => d.getTime())));
+    const maxDate = new Date(Math.max(...dates.map((d) => d.getTime())));
     const duration =
       Math.ceil((maxDate.getTime() - minDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
 
     // Create template meals with day offsets
     const templateMeals: Partial<TemplateMeal>[] = mealPlan.meals.map(
-      (mpr: any) => {
+      (mpr) => {
         const mealDate = new Date(mpr.date);
         const dayOffset = Math.floor(
           (mealDate.getTime() - minDate.getTime()) / (1000 * 60 * 60 * 24)
@@ -91,7 +92,7 @@ export class MealPlanTemplateService {
     // settings must never authorize templating another user's recipe.
     const recipeIds = [...new Set(dto.meals.map((m) => m.recipeId))];
     const recipes = await recipeRepo.findBy({
-      id: recipeIds as any,
+      id: In(recipeIds),
       userId,
     });
 

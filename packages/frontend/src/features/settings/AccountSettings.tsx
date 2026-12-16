@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react';
 import { Callout } from '@/components/Callout';
 import { useAuthStore } from '@/store/auth.store';
 import { userApi } from '@/services/api';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 
 export function AccountSettings() {
   const { user, setUser } = useAuthStore();
@@ -71,8 +72,8 @@ export function AccountSettings() {
       const response = await userApi.uploadProfilePhoto(file);
       setUser(response.data.user);
       showSuccess('Profile photo updated successfully');
-    } catch (error: any) {
-      showError(error.response?.data?.error || 'Failed to upload photo');
+    } catch (error: unknown) {
+      showError(apiErrorMessage(error, 'Failed to upload photo'));
     } finally {
       setUploadingPhoto(false);
     }
@@ -85,8 +86,8 @@ export function AccountSettings() {
       setUser(response.data.user);
       setIsEditingProfile(false);
       showSuccess('Profile updated successfully');
-    } catch (error: any) {
-      showError(error.response?.data?.error || 'Failed to update profile');
+    } catch (error: unknown) {
+      showError(apiErrorMessage(error, 'Failed to update profile'));
     }
   };
 
@@ -103,8 +104,8 @@ export function AccountSettings() {
       setIsEditingEmail(false);
       setEmailPassword('');
       showSuccess('Email updated successfully');
-    } catch (error: any) {
-      showError(error.response?.data?.error || 'Failed to update email');
+    } catch (error: unknown) {
+      showError(apiErrorMessage(error, 'Failed to update email'));
     }
   };
 
@@ -133,8 +134,8 @@ export function AccountSettings() {
       setNewPassword('');
       setConfirmPassword('');
       showSuccess('Password changed successfully');
-    } catch (error: any) {
-      showError(error.response?.data?.error || 'Failed to change password');
+    } catch (error: unknown) {
+      showError(apiErrorMessage(error, 'Failed to change password'));
     }
   };
 
