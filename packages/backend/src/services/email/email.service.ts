@@ -581,12 +581,17 @@ export class EmailService {
     const smtp = await this.getEffectiveConfig();
 
     if (!smtp.isConfigured) {
+      // Audit L-4: never log the invitation URL itself — it carries the
+      // registration token, and stdout is collected by log shippers and
+      // container platforms. The full link is returned in the API response
+      // (inviteUrl) for the admin to copy; the console notice only points
+      // there and shows non-secret metadata.
       console.log('='.repeat(80));
-      console.log('[EmailService] SMTP not configured. Invitation link generated for manual sharing:');
+      console.log('[EmailService] SMTP not configured. An invitation was created;');
+      console.log('the registration link (inviteUrl) is in the API response — share it from there.');
       console.log(`To: ${invitation.email}`);
       console.log(`Role: ${invitation.role}`);
       console.log(`Expires: ${invitation.expiresAt.toISOString()}`);
-      console.log(`Invitation Link: ${inviteUrl}`);
       console.log('='.repeat(80));
 
       return {

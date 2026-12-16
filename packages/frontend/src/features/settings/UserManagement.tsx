@@ -1370,7 +1370,7 @@ export function UserManagement() {
                     className="w-full text-xs px-3 py-2 rounded-xl border border-input bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                   />
                   <p className="text-[10px] text-muted-foreground mt-1">
-                    Minimum 6 characters if entered manually.
+                    Minimum 8 characters if entered manually.
                   </p>
                 </div>
 

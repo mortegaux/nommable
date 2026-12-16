@@ -29,7 +29,9 @@ const loginSchema = z.object({
 const registerWithInviteSchema = z.object({
   token: z.string().uuid(),
   username: z.string().min(3),
-  password: z.string().min(6),
+  // Match Better Auth's minPasswordLength (lib/auth.ts) so the Zod gate
+  // never accepts a password the auth layer would reject (audit L-5).
+  password: z.string().min(8, 'Password must be at least 8 characters'),
 });
 
 router.post('/register/invite', authLimiter, validateBody(registerWithInviteSchema), AuthController.registerWithInvitation);
