@@ -37,7 +37,17 @@ export function createApp(): express.Express {
       originAgentCluster: false,
     })
   );
-  app.use(cors({ origin: config.cors.origin, credentials: true }));
+  // A wildcard CORS_ORIGIN resolves to `origin: true`, which reflects ANY
+  // request origin. Never combine that with credentials: browsers would
+  // otherwise let any website make credentialed cross-origin API calls as
+  // the signed-in user. With an explicit origin list, credentials stay on.
+  // (Production also refuses to boot with CORS_ORIGIN=* — see config guards.)
+  app.use(
+    cors({
+      origin: config.cors.origin,
+      credentials: config.cors.origin !== true,
+    })
+  );
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
 

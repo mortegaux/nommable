@@ -2,6 +2,7 @@
  * Backup & restore endpoints (issue #16) — admin-only.
  *
  * GET  /api/settings/backup/export           — stream a full backup archive
+ * POST /api/settings/backup/export-encrypted — stream a passphrase-encrypted archive (M-3)
  * POST /api/settings/backup/restore/preview   — upload archive, validate, preview
  * POST /api/settings/backup/restore/confirm   — apply a previewed restore
  *
@@ -9,6 +10,9 @@
  * (nothing applied), confirm requires the preview token + confirmed: true.
  * On confirm the server safety-backs-up current state, swaps DB + uploads,
  * and exits so the orchestrator restarts it on the restored data.
+ *
+ * The encrypted export takes the passphrase in the POST body — never a
+ * query parameter, which would leak into access logs and browser history.
  */
 import { Response, NextFunction } from 'express';
 import fs from 'fs';
@@ -23,6 +27,9 @@ import {
   previewServerBackup,
   resolveServerBackupPath,
 } from '../../services/backup/backup.service';
+
+/** Passphrases are user-chosen; cap the length so a huge body can't stall key derivation. */
+const MAX_PASSPHRASE_LENGTH = 1024;
 
 export class BackupController {
   /** Stream a full backup archive (DB snapshot + uploads + manifest). */
@@ -58,16 +65,68 @@ export class BackupController {
     }
   }
 
+  /**
+   * Stream a passphrase-encrypted backup archive (M-3). The passphrase
+   * comes from the POST body — never a query parameter, which would leak
+   * into access logs and browser history.
+   */
+  static async exportBackupEncrypted(req: AuthRequest, res: Response, next: NextFunction) {
+    let tmpDir: string | null = null;
+    const cleanup = () => {
+      if (tmpDir) {
+        try {
+          fs.rmSync(tmpDir, { recursive: true, force: true });
+        } catch {
+          // Best effort.
+        }
+        tmpDir = null;
+      }
+    };
+    try {
+      const { passphrase } = req.body || {};
+      if (typeof passphrase !== 'string' || !passphrase) {
+        throw new AppError(400, 'A passphrase is required for an encrypted backup export');
+      }
+      if (passphrase.length > MAX_PASSPHRASE_LENGTH) {
+        throw new AppError(400, 'Passphrase is too long');
+      }
+      const { archivePath, manifest, tmpDir: dir } = await createBackupArchive(passphrase);
+      tmpDir = dir;
+      const filename = `nommable-backup-${manifest.createdAt.replace(/[:.]/g, '-')}.zip.enc`;
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      const stream = fs.createReadStream(archivePath);
+      stream.on('error', (err) => {
+        cleanup();
+        next(err);
+      });
+      res.on('finish', cleanup);
+      res.on('close', cleanup);
+      stream.pipe(res);
+    } catch (error) {
+      cleanup();
+      next(error);
+    }
+  }
+
   /** Upload a backup archive, validate it, and return a preview (nothing applied). */
   static async previewRestore(req: AuthRequest, res: Response, next: NextFunction) {
     try {
       if (!req.file) {
         throw new AppError(400, 'No backup archive uploaded');
       }
-      const preview = await previewRestore(req.file.path, req.file.size);
+      // Encrypted archives (M-3) carry their passphrase as a multipart
+      // text field; plain archives ignore it.
+      const passphrase =
+        typeof req.body?.passphrase === 'string' && req.body.passphrase
+          ? req.body.passphrase
+          : undefined;
+      const preview = await previewRestore(req.file.path, req.file.size, passphrase);
       res.json(preview);
     } catch (error) {
-      // A rejected upload must not leave the archive on disk.
+      // A rejected upload must not leave the archive on disk. (The service
+      // cleans up its own decrypted temp copy; the staged encrypted upload
+      // is removed with the staged restore on expiry/confirm.)
       if (req.file?.path) {
         try {
           fs.unlinkSync(req.file.path);
@@ -138,11 +197,15 @@ export class BackupController {
   /** Preview a restore from a server-side backup (same preview shape as an upload). */
   static async previewServerRestore(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const { name } = req.body || {};
+      const { name, passphrase } = req.body || {};
       if (typeof name !== 'string' || !name) {
         throw new AppError(400, 'Backup name is required');
       }
-      const preview = await previewServerBackup(name);
+      const preview = await previewServerBackup(
+        name,
+        undefined,
+        typeof passphrase === 'string' && passphrase ? passphrase : undefined
+      );
       res.json(preview);
     } catch (error) {
       next(error);

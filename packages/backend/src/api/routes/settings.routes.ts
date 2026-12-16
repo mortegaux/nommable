@@ -51,6 +51,12 @@ router.delete('/data/clear', requireAdmin, SettingsController.clearData);
 // Backup & restore (issue #16) — admin-only. Restore is two-step:
 // preview validates + stages, confirm applies (safety backup → swap → restart).
 router.get('/backup/export', requireAdmin, BackupController.exportBackup);
+// Encrypted export (M-3) — passphrase in the POST body, never a query param.
+router.post(
+  '/backup/export-encrypted',
+  requireAdmin,
+  BackupController.exportBackupEncrypted
+);
 // Server backups on disk (issue #74) — list / download / preview-from-server.
 router.get('/backup/list', requireAdmin, BackupController.listServerBackups);
 router.get('/backup/download/:name', requireAdmin, BackupController.downloadServerBackup);
