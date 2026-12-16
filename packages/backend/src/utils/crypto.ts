@@ -82,7 +82,10 @@ export function safeDecrypt(value?: string | null): string | undefined {
   try {
     return decrypt(value);
   } catch (err) {
-    console.warn('Failed to decrypt API key, returning undefined:', (err as any)?.message);
+    console.warn(
+      'Failed to decrypt API key, returning undefined:',
+      err instanceof Error ? err.message : err
+    );
     return undefined;
   }
 }

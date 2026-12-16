@@ -7,7 +7,18 @@ import { AIService, sendAIUnavailable, providerError } from '../../services/ai';
 import { logger } from '../../utils/logger';
 import { CalendarExportService } from '../../services/calendar/calendar-export.service';
 import { WebhookService } from '../../services/webhook/webhook.service';
-import type { MealPlanGenerateRequest, ReplaceMealRequest, MealPlanCommitRequest } from '@nommable/shared';
+import type {
+  MealPlanGenerateRequest,
+  ReplaceMealRequest,
+  MealPlanCommitRequest,
+  MealSuggestion,
+} from '@nommable/shared';
+
+/**
+ * Standard AI availability errors carry their own status + code; narrow
+ * unknown throws through this instead of `catch (error: any)`.
+ */
+type StatusCodedError = Error & { statusCode?: number; code?: string };
 
 export class MealPlanController {
   private mealPlanService = new MealPlanService();
@@ -255,19 +266,20 @@ export class MealPlanController {
 
       console.log('[MealPlan] Preview generated successfully:', preview.previewId);
       res.json(preview);
-    } catch (error: any) {
-      logger.error({ err: error }, 'Error generating meal plan preview');
+    } catch (err) {
+      logger.error({ err }, 'Error generating meal plan preview');
 
+      const error = err instanceof Error ? (err as StatusCodedError) : undefined;
 
       // Standard AI availability errors carry their own status + code.
-      if (error.statusCode) {
+      if (error?.statusCode) {
         return res
           .status(error.statusCode)
           .json({ error: error.message, ...(error.code ? { code: error.code } : {}) });
       }
 
       // Send more helpful error messages
-      if (error.message?.includes('No recipes')) {
+      if (error?.message?.includes('No recipes')) {
         return res.status(400).json({
           error: 'You need to add some recipes before generating a meal plan'
         });
@@ -275,7 +287,7 @@ export class MealPlanController {
 
       res.status(500).json({
         error: 'Failed to generate meal plan. Please try again.',
-        details: process.env.NODE_ENV === 'development' ? error.message : undefined
+        details: process.env.NODE_ENV === 'development' ? error?.message : undefined
       });
     }
   }
@@ -297,7 +309,7 @@ export class MealPlanController {
       const { name, description, overrides } = request;
 
       // Get the preview from request body (client-side storage)
-      const { mealSuggestions } = req.body;
+      const { mealSuggestions } = req.body as { mealSuggestions?: MealSuggestion[] };
 
       if (!mealSuggestions || !Array.isArray(mealSuggestions)) {
         return res.status(400).json({ error: 'Invalid preview data' });
@@ -336,7 +348,7 @@ export class MealPlanController {
               prepTime: mealSuggestion.suggestion.recipe.prepTime || 0,
               cookTime: mealSuggestion.suggestion.recipe.cookTime || 0,
               difficulty: mealSuggestion.suggestion.recipe.difficulty || 'medium',
-              ingredients: mealSuggestion.suggestion.recipe.ingredients?.map((ing: any, idx: number) => ({
+              ingredients: mealSuggestion.suggestion.recipe.ingredients?.map((ing, idx) => ({
                 ...ing,
                 order: idx,
               })) || [],

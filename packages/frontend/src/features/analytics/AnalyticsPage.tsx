@@ -118,10 +118,10 @@ export default function AnalyticsPage() {
       ]);
       setAnalytics(summaryResponse.data);
       setMealHistory(historyResponse.data);
-    } catch (error: any) {
+    } catch (error) {
       console.error('Failed to load analytics:', error);
       setLoadError(
-        error?.response?.data?.message ||
+        (error as { response?: { data?: { message?: string } } })?.response?.data?.message ||
           "Couldn't load your analytics. Check your connection and try again."
       );
     } finally {

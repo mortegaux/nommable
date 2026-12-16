@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { batchCookingApi } from '@/services/api';
 import { Calendar, Package, Pencil, Refrigerator, Snowflake, Trash2, UtensilsCrossed } from 'lucide-react';
-import { CreateBatchPlanModal } from './CreateBatchPlanModal';
+import { CreateBatchPlanModal, type BatchPlanPrefillData } from './CreateBatchPlanModal';
 import { CreateBatchSessionModal } from './CreateBatchSessionModal';
 import { EditBatchPlanModal } from './EditBatchPlanModal';
 import { BatchCookingAnalytics } from './BatchCookingAnalytics';
@@ -73,7 +73,7 @@ export default function BatchCookingPage() {
   const [expandedPlan, setExpandedPlan] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showSessionModal, setShowSessionModal] = useState(false);
-  const [createPrefillData, setCreatePrefillData] = useState<any>(null);
+  const [createPrefillData, setCreatePrefillData] = useState<BatchPlanPrefillData>();
   const [editingPlan, setEditingPlan] = useState<BatchCookingPlan | null>(null);
   const [selectedPlans, setSelectedPlans] = useState<Set<string>>(new Set());
   const [bulkActionMode, setBulkActionMode] = useState(false);
@@ -686,7 +686,7 @@ export default function BatchCookingPage() {
         <CreateBatchPlanModal
           onClose={() => {
             setShowCreateModal(false);
-            setCreatePrefillData(null);
+            setCreatePrefillData(undefined);
           }}
           onSuccess={loadData}
           prefillData={createPrefillData}

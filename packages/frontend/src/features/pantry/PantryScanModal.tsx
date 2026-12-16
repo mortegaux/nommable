@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Image as ImageIcon, X } from 'lucide-react';
 import { aiErrorMessage } from '@/utils/aiValidation';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 import { pantryApi } from '@/services/api';
 import { Callout } from '@/components/Callout';
 import { Dialog } from '@/components/Dialog';
@@ -114,9 +115,11 @@ export function PantryScanModal({ onClose, existingItems, onAdded, availableLoca
       // The scan is the metered AI generation — refresh the credits badge
       // so it stays accurate without a page reload.
       await useAuthStore.getState().refreshUser();
-    } catch (err: any) {
-      const message =
-        aiErrorMessage(err, err?.message || 'Failed to scan photos. Please try again.');
+    } catch (err) {
+      const message = aiErrorMessage(
+        err,
+        (err instanceof Error && err.message) || 'Failed to scan photos. Please try again.'
+      );
       setError(message);
     } finally {
       setScanning(false);
@@ -180,9 +183,12 @@ export function PantryScanModal({ onClose, existingItems, onAdded, availableLoca
       toast.success(`Added ${valid.length} item${valid.length === 1 ? '' : 's'} to your pantry.`);
       onAdded();
       onClose();
-    } catch (err: any) {
+    } catch (err) {
       const message =
-        err?.response?.data?.error || err?.message || 'Failed to add items. Please try again.';
+        apiErrorMessage(
+          err,
+          (err instanceof Error && err.message) || 'Failed to add items. Please try again.'
+        );
       setError(message);
     } finally {
       setAdding(false);

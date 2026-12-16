@@ -37,8 +37,8 @@ export default function CollectionDetailPage() {
     try {
       const data = await collectionApi.getById(id);
       setCollection(data as CollectionWithItems);
-    } catch (err: any) {
-      if (err?.response?.status === 404) {
+    } catch (err) {
+      if ((err as { response?: { status?: number } })?.response?.status === 404) {
         setNotFound(true);
       } else {
         console.error('Failed to load collection:', err);

@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Apple, Moon, Sun, Sunrise } from 'lucide-react';
 import { Dialog } from '@/components/Dialog';
-import type { MealSelection } from '@nommable/shared';
+import type { MealSelection, MealPlanGenerateRequest } from '@nommable/shared';
 import { useToastStore } from '@/store/toast.store';
 
 interface IntelligentMealPlanModalProps {
   onClose: () => void;
-  onGenerate: (request: any) => void;
+  onGenerate: (request: MealPlanGenerateRequest) => void;
 }
 
 const DIETARY_OPTIONS = [

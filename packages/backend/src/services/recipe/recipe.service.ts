@@ -117,8 +117,10 @@ export class RecipeService {
 
   static formatRecipeWithAuthor(recipe: Recipe, showAuthor: boolean): RecipeInterface {
     if (!recipe) return recipe;
-    const result = { ...recipe } as RecipeInterface;
-    const user = recipe.user;
+    // The entity's `user` relation must never leak into API responses; the
+    // whitelisted `author` summary below is the only user data exposed.
+    const { user, ...rest } = recipe;
+    const result = rest as RecipeInterface;
     if (user) {
       if (showAuthor) {
         result.author = {
@@ -129,7 +131,6 @@ export class RecipeService {
           profilePhotoUrl: user.profilePhotoUrl || undefined,
         };
       }
-      delete (result as any).user;
     }
     return result;
   }

@@ -174,10 +174,12 @@ export default function SetupWizardPage() {
       setCompletedLocally(true);
       setAuthFromSetup(user, token || accessToken);
       setStep(5);
-    } catch (err: any) {
+    } catch (err) {
+      const res = (err as { response?: { data?: { error?: string; message?: string } } })
+        ?.response;
       setError(
-        err.response?.data?.error ||
-          err.response?.data?.message ||
+        res?.data?.error ||
+          res?.data?.message ||
           'Failed to complete setup. Please check your inputs and try again.'
       );
     } finally {

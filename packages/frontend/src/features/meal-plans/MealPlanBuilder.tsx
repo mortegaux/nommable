@@ -5,6 +5,7 @@ import { mealPlanApi, recipeApi } from '@/services/api';
 import type { Recipe, MealPlanRecipeCreateDto } from '@nommable/shared';
 import { MEAL_TYPES, compareEntries, encodeEntryNotes, type MealType } from './mealPlanEntry';
 import { Callout } from '@/components/Callout';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 
 /**
  * A single recipe placement on a day. Local to the builder — the backend
@@ -152,8 +153,8 @@ export default function MealPlanBuilder() {
       });
 
       navigate('/meal-plans');
-    } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to create meal plan');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Failed to create meal plan'));
     } finally {
       setLoading(false);
     }

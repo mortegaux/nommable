@@ -43,7 +43,7 @@ export async function processImage(imageBuffer: Buffer, mimeType: string): Promi
       data: imageBuffer,
       mimeType,
     };
-  } catch (error: any) {
+  } catch (error) {
     const detected = detectImageType(imageBuffer);
     if (detected && CANVAS_UNSUPPORTED_MIMES.has(detected)) {
       return {
@@ -51,6 +51,6 @@ export async function processImage(imageBuffer: Buffer, mimeType: string): Promi
         mimeType: detected,
       };
     }
-    throw new Error(`Invalid image file: ${error.message}`);
+    throw new Error(`Invalid image file: ${error instanceof Error ? error.message : String(error)}`);
   }
 }

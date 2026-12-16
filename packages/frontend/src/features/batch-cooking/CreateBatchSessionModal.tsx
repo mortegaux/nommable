@@ -216,10 +216,11 @@ export function CreateBatchSessionModal({ onClose, onSuccess }: CreateBatchSessi
       );
       onSuccess();
       onClose();
-    } catch (error: any) {
+    } catch (error) {
       console.error('Failed to create batch cooking session:', error);
       toast.error(
-        error.response?.data?.message || 'Failed to create batch cooking session. Please try again.'
+        (error as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+          'Failed to create batch cooking session. Please try again.'
       );
     } finally {
       setSaving(false);

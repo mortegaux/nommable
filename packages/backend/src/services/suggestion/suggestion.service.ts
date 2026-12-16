@@ -93,7 +93,7 @@ export class SuggestionService {
 
       const matchReason = `You have ${matchedCount} of ${ingredients.length} ingredient${ingredients.length !== 1 ? 's' : ''}`;
 
-      results.push({ recipe: recipe as any, matchScore: Math.round(score * 10) / 10, matchReason });
+      results.push({ recipe, matchScore: Math.round(score * 10) / 10, matchReason });
     }
 
     // 5. Sort by matchScore DESC and take limit

@@ -29,8 +29,8 @@ export class WebhookController {
 
       const result = await WebhookService.createWebhook(req.userId!, { name, url, events });
       return res.status(201).json(result);
-    } catch (error: any) {
-      if (error?.message?.includes('Webhook')) {
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('Webhook')) {
         return res.status(400).json({ error: error.message });
       }
       logger.error({ err: error, userId: req.userId }, 'Failed to create webhook');
@@ -45,8 +45,8 @@ export class WebhookController {
         return res.status(404).json({ error: 'Webhook not found' });
       }
       return res.json({ webhook: updated });
-    } catch (error: any) {
-      if (error?.message?.includes('Webhook') || error?.message?.includes('event')) {
+    } catch (error) {
+      if (error instanceof Error && (error.message.includes('Webhook') || error.message.includes('event'))) {
         return res.status(400).json({ error: error.message });
       }
       logger.error({ err: error, userId: req.userId }, 'Failed to update webhook');

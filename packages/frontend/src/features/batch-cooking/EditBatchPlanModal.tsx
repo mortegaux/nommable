@@ -95,9 +95,12 @@ export function EditBatchPlanModal({ plan, onClose, onSuccess }: EditBatchPlanMo
       await batchCookingApi.update(plan.id, formData);
       onSuccess();
       onClose();
-    } catch (error: any) {
+    } catch (error) {
       console.error('Failed to update batch plan:', error);
-      toast.error(error.response?.data?.message || 'Failed to update batch cooking plan. Please try again.');
+      toast.error(
+        (error as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+          'Failed to update batch cooking plan. Please try again.'
+      );
     } finally {
       setLoading(false);
     }

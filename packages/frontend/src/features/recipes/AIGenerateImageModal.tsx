@@ -85,11 +85,12 @@ export function AIGenerateImageModal({
       // Image generation (saved or preview) is a metered AI generation —
       // refresh the credits badge so it stays accurate without a reload.
       await useAuthStore.getState().refreshUser();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Image generation error:', err);
       const msg = aiErrorMessage(
         err,
-        err.message || 'Failed to generate image. Please check your AI configuration in Settings.'
+        (err instanceof Error && err.message) ||
+          'Failed to generate image. Please check your AI configuration in Settings.'
       );
       setError(msg);
     } finally {

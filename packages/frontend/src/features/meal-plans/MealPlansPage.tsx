@@ -15,7 +15,13 @@ import { PageHeader, PageShell } from '@/components/PageHeader';
 import { parseLocalDate } from './mealPlanEntry';
 import { useToastStore } from '@/store/toast.store';
 import { useConfirmStore } from '@/store/confirm.store';
-import type { MealPlan, MealPlanPreview, MealPlanSearchQuery, Recipe } from '@nommable/shared';
+import type {
+  MealPlan,
+  MealPlanGenerateRequest,
+  MealPlanPreview,
+  MealPlanSearchQuery,
+  Recipe,
+} from '@nommable/shared';
 
 export default function MealPlansPage() {
   const [mealPlans, setMealPlans] = useState<MealPlan[]>([]);
@@ -73,9 +79,11 @@ export default function MealPlansPage() {
     }
   };
 
-  const [lastGenerateRequest, setLastGenerateRequest] = useState<any>(null);
+  const [lastGenerateRequest, setLastGenerateRequest] = useState<MealPlanGenerateRequest | null>(
+    null
+  );
 
-  const handleGenerateIntelligent = async (request: any) => {
+  const handleGenerateIntelligent = async (request: MealPlanGenerateRequest) => {
     setGenerating(true);
     setLastGenerateRequest(request);
     try {

@@ -1,3 +1,4 @@
+import { Repository } from 'typeorm';
 import { AppDataSource } from '../../db/data-source';
 import { Recipe, MealPlanRecipe, PantryItem, ShoppingListItem } from '../../db/entities';
 import { logger } from '../../utils/logger';
@@ -115,9 +116,11 @@ export class MealPlanContextService {
         shoppingListIngredients,
         totalRecipeCount,
       };
-    } catch (error: any) {
+    } catch (error) {
       logger.error({ err: error }, '[MealPlanContext] Error gathering context');
-      throw new Error(`Failed to gather meal plan context: ${error.message}`);
+      throw new Error(
+        `Failed to gather meal plan context: ${error instanceof Error ? error.message : String(error)}`
+      );
     }
   }
 
@@ -128,7 +131,7 @@ export class MealPlanContextService {
     recipe: Recipe,
     recentRecipeIds: string[],
     availableIngredients: string[],
-    mealPlanRecipeRepo: any
+    mealPlanRecipeRepo: Repository<MealPlanRecipe>
   ): Promise<RecipeWithScore> {
     // Find last time this recipe was used
     const lastUsed = await mealPlanRecipeRepo

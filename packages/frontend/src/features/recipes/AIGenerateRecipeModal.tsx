@@ -9,6 +9,20 @@ import { Dialog } from '@/components/Dialog';
 import { compressImage } from '@/utils/compressImage';
 import type { AIGenerateRecipeRequest } from '@nommable/shared';
 
+/**
+ * Narrowed shape of the axios-style rejections the ingredient-detection
+ * handler inspects. Plain objects (tests/mocks) included, so no
+ * `instanceof Error` guard.
+ */
+interface DetectError {
+  response?: { status?: number; statusText?: string; data?: { error?: string } };
+  message?: string;
+}
+
+function asDetectError(err: unknown): DetectError {
+  return err !== null && typeof err === 'object' ? (err as DetectError) : {};
+}
+
 interface AIGenerateRecipeModalProps {
   onClose: () => void;
 }
@@ -104,24 +118,25 @@ export function AIGenerateRecipeModal({ onClose }: AIGenerateRecipeModalProps) {
       // Ingredient detection is a metered AI generation — refresh the
       // credits badge so it stays accurate without a page reload.
       await useAuthStore.getState().refreshUser();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to detect ingredients:', err);
+      const e = asDetectError(err);
       console.error('Error details:', {
-        status: err.response?.status,
-        statusText: err.response?.statusText,
-        data: err.response?.data,
-        message: err.message,
+        status: e.response?.status,
+        statusText: e.response?.statusText,
+        data: e.response?.data,
+        message: e.message,
       });
 
       // Show more detailed error message
       let errorMsg = 'Failed to detect ingredients. ';
-      if (err.response?.status === 413) {
+      if (e.response?.status === 413) {
         errorMsg += 'Image file is too large. Try taking a photo at lower resolution.';
-      } else if (err.response?.status === 400) {
-        errorMsg += err.response?.data?.error || 'Invalid image file.';
-      } else if (err.response?.status === 401) {
+      } else if (e.response?.status === 400) {
+        errorMsg += e.response?.data?.error || 'Invalid image file.';
+      } else if (e.response?.status === 401) {
         errorMsg += 'Please log in again.';
-      } else if (err.message?.includes('Network Error')) {
+      } else if (e.message?.includes('Network Error')) {
         errorMsg += 'Network error. Please check your connection.';
       } else {
         errorMsg += aiErrorMessage(err, 'Please check your AI configuration.');
@@ -197,7 +212,7 @@ export function AIGenerateRecipeModal({ onClose }: AIGenerateRecipeModalProps) {
       // Close modal and navigate to the new recipe
       onClose();
       navigate(`/recipes/${recipeId}`);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to generate recipe:', err);
       setError(aiErrorMessage(err, 'Failed to generate recipe. Please check your AI configuration.'));
     } finally {
