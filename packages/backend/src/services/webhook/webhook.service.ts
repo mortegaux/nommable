@@ -379,8 +379,8 @@ export class WebhookService {
             break;
           }
           errorMsg = `HTTP ${res.status}`;
-        } catch (err: any) {
-          errorMsg = err?.message || 'Request failed';
+        } catch (err) {
+          errorMsg = (err instanceof Error ? err.message : '') || 'Request failed';
         }
       }
     }

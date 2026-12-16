@@ -4,6 +4,7 @@ import { useAuthStore } from '@/store/auth.store';
 import { invitationApi } from '@/services/api';
 import { Callout } from '@/components/Callout';
 import { Eye, EyeOff, Loader2, X } from 'lucide-react';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 
 export default function RegisterPage() {
   const [searchParams] = useSearchParams();
@@ -61,8 +62,8 @@ export default function RegisterPage() {
     try {
       await registerWithInvite(token!, username, password);
       navigate('/recipes');
-    } catch (err: any) {
-      setError(err.response?.data?.error || 'Registration failed');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Registration failed'));
     } finally {
       setSubmitting(false);
     }

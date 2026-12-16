@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { NextFunction, Response, Router } from 'express';
 import { MealPlanController } from '../controllers/meal-plan.controller';
 import { authMiddleware, AuthRequest } from '../middleware';
 import { ApiTokenService } from '../../services/auth/api-token.service';
@@ -12,7 +12,7 @@ const controller = new MealPlanController();
 // history, or calendar-server storage cannot be replayed against the rest
 // of the API (audit finding M-4). Full-scope tokens remain available via
 // the Authorization header through authMiddleware.
-const feedAuthMiddleware = async (req: AuthRequest, res: any, next: any) => {
+const feedAuthMiddleware = async (req: AuthRequest, res: Response, next: NextFunction) => {
   const queryToken = typeof req.query.token === 'string' ? req.query.token.trim() : '';
   if (queryToken) {
     if (!ApiTokenService.isApiTokenFormat(queryToken)) {

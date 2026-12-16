@@ -554,10 +554,10 @@ export class EmailService {
         success: true,
         message: `Test email sent to ${toEmail} via ${host}:${port}.`,
       };
-    } catch (err: any) {
+    } catch (err) {
       return {
         success: false,
-        message: `SMTP test failed: ${err.message || 'Unknown connection error'}`,
+        message: `SMTP test failed: ${(err instanceof Error ? err.message : '') || 'Unknown connection error'}`,
       };
     }
   }
@@ -708,11 +708,12 @@ export class EmailService {
         success: true,
         message: `Invitation email sent successfully to ${invitation.email}.`,
       };
-    } catch (err: any) {
-      console.warn(`[EmailService] Failed to send email to ${invitation.email}:`, err.message);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.warn(`[EmailService] Failed to send email to ${invitation.email}:`, message);
       return {
         success: false,
-        message: `Could not deliver email (${err.message}). Share the invitation link directly with the user.`,
+        message: `Could not deliver email (${message}). Share the invitation link directly with the user.`,
       };
     }
   }

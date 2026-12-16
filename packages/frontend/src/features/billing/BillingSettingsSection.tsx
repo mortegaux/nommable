@@ -6,6 +6,7 @@ import {
   type BillingLedgerEntry,
   type BillingPlan,
 } from '@/services/api';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 
 function formatPrice(cents: number, interval?: string): string {
   const dollars = (cents / 100).toFixed(cents % 100 === 0 ? 0 : 2);
@@ -51,9 +52,9 @@ export function BillingSettingsSection() {
             setLedger(ledgerRes.data.entries);
           }
         }
-      } catch (err: any) {
+      } catch (err) {
         if (!cancelled) {
-          setError(err?.response?.data?.error || 'Failed to load billing information');
+          setError(apiErrorMessage(err, 'Failed to load billing information'));
         }
       } finally {
         if (!cancelled) {
@@ -78,8 +79,8 @@ export function BillingSettingsSection() {
         cancelUrl: `${base}&billing=cancel`,
       });
       window.location.assign(data.url);
-    } catch (err: any) {
-      setError(err?.response?.data?.error || 'Failed to start checkout');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Failed to start checkout'));
       setBusyPlanId(null);
     }
   };
@@ -91,8 +92,8 @@ export function BillingSettingsSection() {
       const returnUrl = `${window.location.origin}/settings?tab=billing`;
       const { data } = await billingApi.createPortal(returnUrl);
       window.location.assign(data.url);
-    } catch (err: any) {
-      setError(err?.response?.data?.error || 'Failed to open billing portal');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Failed to open billing portal'));
       setBusyPortal(false);
     }
   };

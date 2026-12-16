@@ -334,7 +334,7 @@ export class UserController {
   static async uploadProfilePhoto(req: AuthRequest, res: Response, next: NextFunction) {
     try {
       const userId = req.userId!;
-      const file = (req as any).file;
+      const file = (req as Request & { file?: Express.Multer.File }).file;
 
       if (!file) {
         throw new AppError(400, 'No file uploaded');

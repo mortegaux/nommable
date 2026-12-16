@@ -6,6 +6,7 @@ import { AlertTriangle, Camera, Image as ImageIcon, Loader2, X } from 'lucide-re
 import { Callout } from '@/components/Callout';
 import { Dialog } from '@/components/Dialog';
 import { compressImages } from '@/utils/compressImage';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 import type { RecipeCreateDto } from '@nommable/shared';
 
 interface AIExtractRecipeModalProps {
@@ -46,9 +47,14 @@ export function AIExtractRecipeModal({ onClose }: AIExtractRecipeModalProps) {
       // Extraction is the metered AI generation (saving is plain CRUD) —
       // refresh the credits badge so it stays accurate without a reload.
       await useAuthStore.getState().refreshUser();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to extract recipe:', err);
-      setError(err.response?.data?.error || 'Failed to extract recipe. Please check your AI configuration and try again.');
+      setError(
+        apiErrorMessage(
+          err,
+          'Failed to extract recipe. Please check your AI configuration and try again.'
+        )
+      );
     } finally {
       setLoading(false);
     }
@@ -65,9 +71,9 @@ export function AIExtractRecipeModal({ onClose }: AIExtractRecipeModalProps) {
       // Close modal and navigate to the new recipe
       onClose();
       navigate(`/recipes/${recipeId}`);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to save recipe:', err);
-      setError(err.response?.data?.error || 'Failed to save recipe');
+      setError(apiErrorMessage(err, 'Failed to save recipe'));
       setLoading(false);
     }
   };

@@ -3,6 +3,7 @@ import { settingsApi, GeneralSystemSettings } from '@/services/api';
 import { BookOpen, Users, Lock, UserCheck, CheckCircle2, AlertCircle, Trash2, MessageSquareShare } from 'lucide-react';
 import { BackupRestoreSection } from './BackupRestoreSection';
 import { Callout } from '@/components/Callout';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 
 const DEFAULT_GENERAL_SETTINGS: GeneralSystemSettings = {
   sharedRecipes: true,
@@ -79,8 +80,8 @@ export function DataManagement() {
         shareAnonymousFeedback: Boolean(res.data.shareAnonymousFeedback),
       });
       setSuccess(successMsg);
-    } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to update library sharing settings');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Failed to update library sharing settings'));
     } finally {
       setSavingSharingMode(false);
     }
@@ -129,8 +130,8 @@ export function DataManagement() {
       setConfirming(false);
       await settingsApi.clearData();
       setSuccess('Database emptied successfully.');
-    } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to empty database');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Failed to empty database'));
     } finally {
       setLoading(false);
     }

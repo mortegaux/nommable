@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Loader2, X } from 'lucide-react';
 import { mealPlanTemplateApi } from '@/services/api';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 
 interface SaveAsTemplateModalProps {
   mealPlanId: string;
@@ -45,9 +46,9 @@ export function SaveAsTemplateModal({
 
       onSuccess();
       onClose();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to save template:', err);
-      setError(err.response?.data?.error || 'Failed to save template');
+      setError(apiErrorMessage(err, 'Failed to save template'));
     } finally {
       setLoading(false);
     }

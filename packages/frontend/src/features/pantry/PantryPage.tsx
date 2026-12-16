@@ -223,9 +223,11 @@ export default function PantryPage() {
       setNewLocationName('');
       toast.success(`Location "${name}" created.`);
       loadPantryData();
-    } catch (error: any) {
+    } catch (error) {
       console.error('Failed to create location:', error);
-      const msg = error?.response?.data?.message || 'Failed to create location.';
+      const msg =
+        (error as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'Failed to create location.';
       toast.error(msg);
     } finally {
       setIsSubmittingLocation(false);
@@ -247,9 +249,11 @@ export default function PantryPage() {
       toast.success(`Location renamed to "${newName}".`);
       setEditingLocationName(null);
       loadPantryData();
-    } catch (error: any) {
+    } catch (error) {
       console.error('Failed to rename location:', error);
-      const msg = error?.response?.data?.message || 'Failed to rename location.';
+      const msg =
+        (error as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'Failed to rename location.';
       toast.error(msg);
     } finally {
       setIsSubmittingLocation(false);
@@ -268,9 +272,11 @@ export default function PantryPage() {
       toast.success(`Location "${deletingLocation.name}" removed.`);
       setDeletingLocation(null);
       loadPantryData();
-    } catch (error: any) {
+    } catch (error) {
       console.error('Failed to delete location:', error);
-      const msg = error?.response?.data?.message || 'Failed to delete location.';
+      const msg =
+        (error as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'Failed to delete location.';
       toast.error(msg);
     } finally {
       setIsSubmittingLocation(false);

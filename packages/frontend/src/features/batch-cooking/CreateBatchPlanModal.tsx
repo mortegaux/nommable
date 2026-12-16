@@ -8,15 +8,29 @@ import { useToastStore } from '@/store/toast.store';
 import { Dialog } from '@/components/Dialog';
 import { todayLocalDateKey, isTodayOrFuture } from './batchCookingDates';
 
+/**
+ * Recipe summary the prefill flow actually consumes (the batch-cooking
+ * page's suggestion cards carry only these fields; a full shared `Recipe`
+ * from the browser is also assignable to this).
+ */
+export interface PrefillRecipe {
+  id: string;
+  title: string;
+  imageUrl?: string;
+  servings?: number;
+}
+
+export interface BatchPlanPrefillData {
+  recipe?: PrefillRecipe;
+  suggestedBatches?: number;
+  storageRecommendation?: 'refrigerate' | 'freeze' | 'pantry';
+  storageDuration?: number;
+}
+
 interface CreateBatchPlanModalProps {
   onClose: () => void;
   onSuccess: () => void;
-  prefillData?: {
-    recipe?: Recipe;
-    suggestedBatches?: number;
-    storageRecommendation?: 'refrigerate' | 'freeze' | 'pantry';
-    storageDuration?: number;
-  };
+  prefillData?: BatchPlanPrefillData;
 }
 
 interface FormData {
@@ -47,7 +61,9 @@ const DEFAULT_REHEATING_INSTRUCTIONS = {
 export function CreateBatchPlanModal({ onClose, onSuccess, prefillData }: CreateBatchPlanModalProps) {
   const [activeTab, setActiveTab] = useState<'basic' | 'recipe' | 'storage'>('basic');
   const toast = useToastStore();
-  const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(prefillData?.recipe || null);
+  const [selectedRecipe, setSelectedRecipe] = useState<PrefillRecipe | null>(
+    prefillData?.recipe || null
+  );
   const [showRecipeBrowser, setShowRecipeBrowser] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -128,9 +144,12 @@ export function CreateBatchPlanModal({ onClose, onSuccess, prefillData }: Create
       await batchCookingApi.create(formData);
       onSuccess();
       onClose();
-    } catch (error: any) {
+    } catch (error) {
       console.error('Failed to create batch plan:', error);
-      toast.error(error.response?.data?.message || 'Failed to create batch cooking plan. Please try again.');
+      toast.error(
+        (error as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+          'Failed to create batch cooking plan. Please try again.'
+      );
     } finally {
       setLoading(false);
     }

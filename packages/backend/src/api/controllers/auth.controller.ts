@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { AppDataSource } from '../../db/data-source';
 import { User } from '../../db/entities';
 import { AppError } from '../middleware';
-import { toAuthHeaders } from '../middleware/auth';
+import { toAuthHeaders, AuthRequest } from '../middleware/auth';
 import { auth, getAuthDb, ensureAppUser } from '../../lib/auth';
 import { InvitationService } from '../../services/invitation/invitation.service';
 import { TaxonomyService } from '../../services/taxonomy/taxonomy.service';
@@ -164,7 +164,7 @@ export class AuthController {
 
   static async me(req: Request, res: Response, next: NextFunction) {
     try {
-      const userId = (req as any).userId;
+      const userId = (req as AuthRequest).userId;
 
       const userRepo = AppDataSource.getRepository(User);
       const user = await userRepo.findOne({ where: { id: userId } });

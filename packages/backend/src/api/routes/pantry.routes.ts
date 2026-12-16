@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { pantryController } from '../controllers/pantry.controller';
-import { authMiddleware } from '../middleware/auth';
+import { authMiddleware, AuthRequest } from '../middleware/auth';
 import { recipeExtractionUpload, validateImageContent } from '../middleware/upload';
 
 const aiLimiter = rateLimit({
@@ -9,7 +9,7 @@ const aiLimiter = rateLimit({
   max: 20,
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: (req) => (req as any).userId ?? ipKeyGenerator(req.ip ?? '127.0.0.1'),
+  keyGenerator: (req) => (req as AuthRequest).userId ?? ipKeyGenerator(req.ip ?? '127.0.0.1'),
   message: { error: 'Too many AI requests, please try again later' },
 });
 

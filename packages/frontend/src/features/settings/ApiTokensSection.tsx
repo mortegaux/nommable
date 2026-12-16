@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Copy, Check, Key, Trash2, Plus, CalendarDays } from 'lucide-react';
 import { tokenApi, type ApiTokenRecord, type ApiTokenScope } from '@/services/api';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 
 export function ApiTokensSection() {
   const [tokens, setTokens] = useState<ApiTokenRecord[]>([]);
@@ -50,8 +51,8 @@ export function ApiTokensSection() {
       setTokens((prev) => [res.data.record, ...prev]);
       setName('');
       setExpiresInDays('');
-    } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to create API token.');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Failed to create API token.'));
     } finally {
       setCreating(false);
     }

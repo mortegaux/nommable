@@ -5,6 +5,7 @@ import { mealPlanApi } from '@/services/api';
 import { Loader2 } from 'lucide-react';
 import { Dialog } from '@/components/Dialog';
 import { Callout } from '@/components/Callout';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 import type { AIMealPlanRequest } from '@nommable/shared';
 
 interface AIMealPlanGenerateModalProps {
@@ -85,9 +86,11 @@ export function AIMealPlanGenerateModal({ onClose }: AIMealPlanGenerateModalProp
       // Close modal and navigate to the new meal plan
       onClose();
       navigate(`/meal-plans/${mealPlanId}`);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to generate meal plan:', err);
-      setError(err.response?.data?.error || 'Failed to generate meal plan. Please check your AI configuration.');
+      setError(
+        apiErrorMessage(err, 'Failed to generate meal plan. Please check your AI configuration.')
+      );
     } finally {
       setLoading(false);
     }

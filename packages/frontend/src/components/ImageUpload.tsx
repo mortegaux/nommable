@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { recipeApi } from '@/services/api';
 import { Camera, Image as ImageIcon, Loader2, X } from 'lucide-react';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 
 interface ImageUploadProps {
   currentImageUrl?: string;
@@ -67,9 +68,9 @@ export function ImageUpload({
       console.log('Image URL from upload:', result.imageUrl);
       onImageChange(result.imageUrl);
       setUrlInput(''); // Clear URL input when file is uploaded
-    } catch (err: any) {
+    } catch (err) {
       console.error('Upload error:', err);
-      setError(err.response?.data?.error || 'Failed to upload image');
+      setError(apiErrorMessage(err, 'Failed to upload image'));
     } finally {
       setUploading(false);
     }
@@ -113,9 +114,14 @@ export function ImageUpload({
           });
       onImageChange(res.data.imageUrl);
       setAiPrompt('');
-    } catch (err: any) {
+    } catch (err) {
       console.error('AI image preview error:', err);
-      setError(err.response?.data?.error || err.message || 'Failed to generate image with AI');
+      setError(
+        apiErrorMessage(
+          err,
+          (err instanceof Error && err.message) || 'Failed to generate image with AI'
+        )
+      );
     } finally {
       setGeneratingAi(false);
     }

@@ -391,7 +391,7 @@ export class BatchCookingService {
     return instructions;
   }
 
-  async createShoppingListFromPlan(planId: string, userId: string): Promise<any> {
+  async createShoppingListFromPlan(planId: string, userId: string) {
     const plan = await this.getById(planId, userId);
 
     const recipe = await this.recipeRepo.findOne({

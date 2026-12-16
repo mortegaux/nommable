@@ -2,7 +2,7 @@ import { Router } from 'express';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { RecipeController } from '../controllers/recipe.controller';
 import { RecipeShareController } from '../controllers/recipe-share.controller';
-import { authMiddleware } from '../middleware';
+import { authMiddleware, AuthRequest } from '../middleware';
 import {
   recipeImageUpload,
   recipeExtractionUpload,
@@ -14,7 +14,7 @@ const aiLimiter = rateLimit({
   max: 20,
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: (req) => (req as any).userId ?? ipKeyGenerator(req.ip ?? '127.0.0.1'),
+  keyGenerator: (req) => (req as AuthRequest).userId ?? ipKeyGenerator(req.ip ?? '127.0.0.1'),
   message: { error: 'Too many AI requests, please try again later' },
 });
 
@@ -26,7 +26,7 @@ const importLimiter = rateLimit({
   max: 20,
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: (req) => (req as any).userId ?? ipKeyGenerator(req.ip ?? '127.0.0.1'),
+  keyGenerator: (req) => (req as AuthRequest).userId ?? ipKeyGenerator(req.ip ?? '127.0.0.1'),
   message: { error: 'Too many import requests, please try again later' },
 });
 

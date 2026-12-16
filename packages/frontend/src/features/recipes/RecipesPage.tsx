@@ -272,7 +272,10 @@ export default function RecipesPage() {
           maxCalories: maxCalories ? parseFloat(maxCalories) : undefined,
           minProtein: minProtein ? parseFloat(minProtein) : undefined,
           maxProtein: maxProtein ? parseFloat(maxProtein) : undefined,
-          source: selectedSource.size > 0 ? (Array.from(selectedSource) as any) : undefined,
+          source:
+            selectedSource.size > 0
+              ? (Array.from(selectedSource) as RecipeSearchQuery['source'])
+              : undefined,
         };
         const result = await recipeApi.getAll(params);
         setTotal(result.total);

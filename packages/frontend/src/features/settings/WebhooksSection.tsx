@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy, Loader2, Plus, Send, Trash2, Webhook as WebhookIcon } from 'lucide-react';
 import { webhookApi, WebhookDeliveryRecord, WebhookRecord } from '@/services/api';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 
 const DEFAULT_EVENTS = [
   'recipe.created',
@@ -40,8 +41,8 @@ export function WebhooksSection() {
       if (data.availableEvents?.length) {
         setAvailableEvents(data.availableEvents);
       }
-    } catch (err: any) {
-      setError(err?.response?.data?.error || 'Failed to load webhooks');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Failed to load webhooks'));
     } finally {
       setLoading(false);
     }
@@ -72,8 +73,8 @@ export function WebhooksSection() {
       setWebhooks((prev) => [data.webhook, ...prev]);
       setName('');
       setUrl('');
-    } catch (err: any) {
-      setError(err?.response?.data?.error || 'Failed to create webhook');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Failed to create webhook'));
     } finally {
       setCreating(false);
     }
@@ -90,8 +91,8 @@ export function WebhooksSection() {
     try {
       const { data } = await webhookApi.update(wh.id, { enabled: !wh.enabled });
       setWebhooks((prev) => prev.map((item) => (item.id === wh.id ? data.webhook : item)));
-    } catch (err: any) {
-      setError(err?.response?.data?.error || 'Failed to update webhook');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Failed to update webhook'));
     }
   };
 
@@ -103,8 +104,8 @@ export function WebhooksSection() {
         setExpandedId(null);
         setDeliveries([]);
       }
-    } catch (err: any) {
-      setError(err?.response?.data?.error || 'Failed to delete webhook');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Failed to delete webhook'));
     }
   };
 
@@ -118,8 +119,8 @@ export function WebhooksSection() {
       setLoadingDeliveries(true);
       const { data } = await webhookApi.deliveries(webhookId);
       setDeliveries(data.deliveries);
-    } catch (err: any) {
-      setError(err?.response?.data?.error || 'Failed to load deliveries');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Failed to load deliveries'));
     } finally {
       setLoadingDeliveries(false);
     }
@@ -136,8 +137,8 @@ export function WebhooksSection() {
         const listRes = await webhookApi.deliveries(webhookId);
         setDeliveries(listRes.data.deliveries);
       }
-    } catch (err: any) {
-      setError(err?.response?.data?.error || 'Failed to send test webhook');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Failed to send test webhook'));
     } finally {
       setTestingId(null);
     }

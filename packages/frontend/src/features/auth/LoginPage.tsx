@@ -4,6 +4,7 @@ import { useAuthStore } from '@/store/auth.store';
 import { useBrandingStore } from '@/store/branding.store';
 import { Callout } from '@/components/Callout';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 
 export default function LoginPage() {
   const branding = useBrandingStore((s) => s.branding);
@@ -34,8 +35,8 @@ export default function LoginPage() {
     try {
       await login(username, password);
       navigate(getRedirectTarget(), { replace: true });
-    } catch (err: any) {
-      setError(err.response?.data?.error || 'Login failed');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Login failed'));
     } finally {
       setPending(false);
     }

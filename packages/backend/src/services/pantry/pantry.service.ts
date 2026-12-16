@@ -114,7 +114,10 @@ export class PantryService {
       throw new Error('Pantry item not found');
     }
 
-    const { id: _ignoredId, userId: _ignoredUserId, ...updates } = data as any;
+    // `id` is required by the DTO but must not be written back; `userId`
+    // isn't in the DTO type yet callers may still pass it.
+    const { id: _ignoredId, userId: _ignoredUserId, ...updates } =
+      data as Partial<PantryItem> & { userId?: string };
     Object.assign(item, updates);
     return this.pantryRepo.save(item);
   }

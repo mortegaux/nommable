@@ -261,7 +261,8 @@ export default function ShoppingListsPageEnhanced() {
   // The list addressed by the URL wins; navigation state (e.g. from the
   // meal-plan "Add to Shopping List" flow) is the fallback for plain
   // /shopping-lists links that carry a selectedListId.
-  const targetListId = listIdParam ?? (location.state as any)?.selectedListId;
+  const targetListId =
+    listIdParam ?? (location.state as { selectedListId?: string } | null)?.selectedListId;
   const [shoppingLists, setShoppingLists] = useState<ShoppingList[]>([]);
   const confirm = useConfirmStore((s) => s.confirm);
   const toast = useToastStore();
@@ -546,7 +547,8 @@ export default function ShoppingListsPageEnhanced() {
         .getById(listId)
         .then(
           () => false,
-          (verifyError: any) => verifyError?.response?.status === 404
+          (verifyError: unknown) =>
+            (verifyError as { response?: { status?: number } })?.response?.status === 404
         );
       if (!gone) {
         console.error('Failed to delete shopping list:', error);

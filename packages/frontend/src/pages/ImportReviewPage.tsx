@@ -14,6 +14,7 @@ import {
   Camera,
 } from 'lucide-react';
 import { useToastStore } from '@/store/toast.store';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 
 interface EditableIngredient {
   quantity?: number | null;
@@ -86,8 +87,10 @@ const FailedImportsQueue = ({ onChanged }: { onChanged: () => void }) => {
       toast.success(`Imported "${data.title}"`);
       await load();
       onChanged();
-    } catch (err: any) {
-      toast.error(err.response?.data?.error || 'Retry failed. The source could not be read again.');
+    } catch (err) {
+      toast.error(
+        apiErrorMessage(err, 'Retry failed. The source could not be read again.')
+      );
       await load();
     } finally {
       setBusyId(null);
@@ -224,8 +227,8 @@ const ReviewCard = ({ recipe, onConfirm, onDelete, onRepaired, busyId }: ReviewC
       toast.success('Repairs saved');
       setEditing(false);
       await onRepaired();
-    } catch (err: any) {
-      toast.error(err.response?.data?.error || 'Failed to save repairs');
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'Failed to save repairs'));
     } finally {
       setSaving(false);
     }

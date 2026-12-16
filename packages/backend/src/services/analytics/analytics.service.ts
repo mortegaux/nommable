@@ -353,7 +353,7 @@ export class AnalyticsService {
     return aiGeneratedPlans / totalPlans;
   }
 
-  async getMealHistory(userId: string, limit: number = 50): Promise<any[]> {
+  async getMealHistory(userId: string, limit: number = 50) {
     const meals = await this.mealPlanRecipeRepository
       .createQueryBuilder('mpr')
       .innerJoin('mpr.mealPlan', 'mp')

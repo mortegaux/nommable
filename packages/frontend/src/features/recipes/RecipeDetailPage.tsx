@@ -173,7 +173,7 @@ export default function RecipeDetailPage() {
       const response = await recipeApi.getById(recipeId);
       setRecipe(response.data);
       setUserRating((response.data as { userRating?: number }).userRating ?? null);
-      setIsFavorite((response.data as any).isFavorite ?? false);
+      setIsFavorite((response.data as { isFavorite?: boolean }).isFavorite ?? false);
     } catch (error) {
       console.error('Failed to load recipe:', error);
     } finally {

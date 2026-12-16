@@ -8,6 +8,7 @@ import type { MealPlan, MealPlanRecipe } from '@nommable/shared';
 import { compareEntries, decodeEntryNotes, formatTimeForDisplay, parseLocalDate, resolveMealType } from './mealPlanEntry';
 import { useToastStore } from '@/store/toast.store';
 import { PageHeader, PageShell } from '@/components/PageHeader';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 
 const MEAL_TYPE_CONFIG = {
   breakfast: { dot: 'bg-amber-500', label: 'Breakfast' },
@@ -35,8 +36,8 @@ export default function MealPlanDashboard() {
     try {
       const response = await mealPlanApi.getById(planId);
       setMealPlan(response.data);
-    } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to load meal plan');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Failed to load meal plan'));
     } finally {
       setLoading(false);
     }
