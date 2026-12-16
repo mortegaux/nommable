@@ -458,49 +458,73 @@ export function parseRecipeFromTextHeuristic(rawText: string): AIGeneratedRecipe
   };
 }
 
+/** A user-pasted JSON recipe field — shape is untrusted, so members are loose. */
+type LooseRecord = Record<string, unknown>;
+
+/** Pasted ingredient: a plain string or an object with string/number fields. */
+type LooseIngredient = string | LooseRecord;
+
+/** Pasted instruction step: a plain string or an object with an optional `text`. */
+type LooseStep = string | (LooseRecord & { text?: unknown });
+
+function asLooseRecord(value: unknown): LooseRecord {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as LooseRecord)
+    : {};
+}
+
 /**
  * Normalize raw JSON if a user still pastes a JSON recipe object into the text box.
  */
-export function normalizeRawRecipeJson(raw: any): AIGeneratedRecipe {
-  const rawIngredients = Array.isArray(raw.ingredients) ? raw.ingredients : [];
+export function normalizeRawRecipeJson(input: unknown): AIGeneratedRecipe {
+  const raw = asLooseRecord(input);
+  const rawIngredients = Array.isArray(raw.ingredients) ? (raw.ingredients as LooseIngredient[]) : [];
   const ingredients = rawIngredients
-    .map((ing: any) => {
+    .map((ing) => {
       if (typeof ing === 'string') {
         return parseIngredientLine(ing);
       }
+      const obj = asLooseRecord(ing);
       return {
-        quantity: typeof ing.quantity === 'number' ? ing.quantity : parseFraction(ing.quantity),
-        unit: ing.unit || undefined,
-        name: ing.name || String(ing),
-        notes: ing.notes || undefined,
-        section: ing.section || undefined,
-        originalText: ing.originalText || undefined,
+        quantity:
+          typeof obj.quantity === 'number'
+            ? obj.quantity
+            : parseFraction(typeof obj.quantity === 'string' ? obj.quantity : undefined),
+        unit: (obj.unit as string) || undefined,
+        name: (obj.name as string) || String(ing),
+        notes: (obj.notes as string) || undefined,
+        section: (obj.section as string) || undefined,
+        originalText: (obj.originalText as string) || undefined,
       };
     })
     .filter(Boolean) as AIGeneratedRecipe['ingredients'];
 
   const rawInstructions = Array.isArray(raw.instructions)
-    ? raw.instructions
+    ? (raw.instructions as LooseStep[])
     : typeof raw.instructions === 'string'
     ? raw.instructions.split('\n')
     : [];
 
   const instructions = rawInstructions
-    .map((step: any) => (typeof step === 'string' ? step : step?.text || ''))
+    .map((step) => (typeof step === 'string' ? step : (asLooseRecord(step).text as string) || ''))
     .map((s: string) => s.replace(/^(?:step\s*\d+\s*[:.\-–]?\s*|\d+\s*[.):-]\s*)/i, '').trim())
     .filter(Boolean);
 
+  const difficulty = raw.difficulty;
   return {
-    title: raw.title || raw.name || 'Imported Recipe',
-    description: raw.description || '',
+    title: (raw.title as string) || (raw.name as string) || 'Imported Recipe',
+    description: (raw.description as string) || '',
     servings: Number(raw.servings) || 4,
     prepTime: Number(raw.prepTime) || 15,
     cookTime: Number(raw.cookTime) || 25,
-    difficulty: ['easy', 'medium', 'hard'].includes(raw.difficulty) ? raw.difficulty : 'medium',
+    difficulty:
+      difficulty === 'easy' || difficulty === 'medium' || difficulty === 'hard'
+        ? difficulty
+        : 'medium',
     ingredients,
     instructions,
-    tags: Array.isArray(raw.tags) ? raw.tags : [],
-    categories: Array.isArray(raw.categories) ? raw.categories : [],
-    nutrition: raw.nutrition,
+    tags: Array.isArray(raw.tags) ? (raw.tags as string[]) : [],
+    categories: Array.isArray(raw.categories) ? (raw.categories as string[]) : [],
+    nutrition: raw.nutrition as AIGeneratedRecipe['nutrition'],
   };
 }

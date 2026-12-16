@@ -5,6 +5,7 @@ import type { Taxonomy, TaxonomyType } from '@nommable/shared';
 import { useConfirmStore } from '@/store/confirm.store';
 import { PageHeader } from '@/components/PageHeader';
 import { Callout } from '@/components/Callout';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 
 export default function TaxonomyManagement() {
   const [taxonomies, setTaxonomies] = useState<Taxonomy[]>([]);
@@ -42,8 +43,8 @@ export default function TaxonomyManagement() {
       setNewName('');
       setNewColor('');
       loadTaxonomies();
-    } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to create');
+    } catch (err: unknown) {
+      setError(apiErrorMessage(err, 'Failed to create'));
     }
   };
 
@@ -54,8 +55,8 @@ export default function TaxonomyManagement() {
       await taxonomyApi.update(id, { name: editingName.trim() });
       setEditingId(null);
       loadTaxonomies();
-    } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to rename');
+    } catch (err: unknown) {
+      setError(apiErrorMessage(err, 'Failed to rename'));
     }
   };
 
@@ -70,8 +71,8 @@ export default function TaxonomyManagement() {
     try {
       await taxonomyApi.delete(id);
       loadTaxonomies();
-    } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to delete');
+    } catch (err: unknown) {
+      setError(apiErrorMessage(err, 'Failed to delete'));
     }
   };
 

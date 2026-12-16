@@ -53,11 +53,12 @@ export class InvitationController {
         emailSent: emailResult.success,
         emailStatus: emailResult.message,
       });
-    } catch (error: any) {
-      if (error.message?.includes('already exists') || error.message?.includes('already sent')) {
-        next(new AppError(409, error.message));
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (message.includes('already exists') || message.includes('already sent')) {
+        next(new AppError(409, message));
       } else {
-        next(error);
+        next(err);
       }
     }
   }
@@ -126,11 +127,12 @@ export class InvitationController {
         emailSent: emailResult.success,
         emailStatus: emailResult.message,
       });
-    } catch (error: any) {
-      if (error.message?.includes('not found')) {
-        next(new AppError(404, error.message));
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (message.includes('not found')) {
+        next(new AppError(404, message));
       } else {
-        next(new AppError(400, error.message));
+        next(new AppError(400, message));
       }
     }
   }
@@ -143,13 +145,14 @@ export class InvitationController {
       await InvitationService.revokeInvitation(id, adminId);
 
       res.status(204).send();
-    } catch (error: any) {
-      if (error.message?.includes('not found')) {
-        next(new AppError(404, error.message));
-      } else if (error.message?.includes('Cannot revoke')) {
-        next(new AppError(400, error.message));
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (message.includes('not found')) {
+        next(new AppError(404, message));
+      } else if (message.includes('Cannot revoke')) {
+        next(new AppError(400, message));
       } else {
-        next(error);
+        next(err);
       }
     }
   }

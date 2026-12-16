@@ -49,6 +49,11 @@ function unsignCookieValue(signed: string): string | null {
   }
 }
 
+/** Row shapes for the raw better-sqlite3 lookups below. */
+type UserRow = { id: string; banned?: number } & Record<string, unknown>;
+type SessionRow = { userId: string; expiresAt?: string | null } & Record<string, unknown>;
+type AccountRow = { id: string; password?: string } & Record<string, unknown>;
+
 function parseCookieHeader(cookieHeader: string | null | undefined): Map<string, string> {
   const out = new Map<string, string>();
   if (!cookieHeader) return out;
@@ -103,7 +108,7 @@ export function betterAuth(options: { database: Database.Database }) {
 
         const session = db
           .prepare('SELECT * FROM "session" WHERE "token" = ? LIMIT 1')
-          .get(token) as any;
+          .get(token) as SessionRow | undefined;
         if (!session) return null;
 
         if (session.expiresAt && new Date(session.expiresAt).getTime() < Date.now()) {
@@ -112,7 +117,7 @@ export function betterAuth(options: { database: Database.Database }) {
 
         const user = db
           .prepare('SELECT * FROM "user" WHERE "id" = ? LIMIT 1')
-          .get(session.userId) as any;
+          .get(session.userId) as UserRow | undefined;
         if (!user || user.banned) return null;
 
         return { session, user };
@@ -158,14 +163,14 @@ export function betterAuth(options: { database: Database.Database }) {
       }) {
         const user = db
           .prepare('SELECT * FROM "user" WHERE "username" = ? OR "email" = ? LIMIT 1')
-          .get(body.username, body.username) as any;
+          .get(body.username, body.username) as UserRow | undefined;
         if (!user) {
           throw new Error('Invalid username or password');
         }
 
         const account = db
           .prepare('SELECT * FROM "account" WHERE "userId" = ? AND "providerId" = ? LIMIT 1')
-          .get(user.id, 'credential') as any;
+          .get(user.id, 'credential') as AccountRow | undefined;
         if (!account?.password) {
           throw new Error('Invalid username or password');
         }
@@ -233,7 +238,7 @@ export function betterAuth(options: { database: Database.Database }) {
         }
         const account = db
           .prepare('SELECT * FROM "account" WHERE "userId" = ? AND "providerId" = ? LIMIT 1')
-          .get(current.user.id, 'credential') as any;
+          .get(current.user.id, 'credential') as AccountRow | undefined;
         const valid =
           account?.password &&
           (await verifyPassword({ hash: account.password, password: body.currentPassword }));

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { recipeApi, taxonomyApi } from '@/services/api';
 import { fractionToDecimal } from '@/utils/fractions';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 import type { Recipe, Taxonomy } from '@nommable/shared';
 import { FileText, UtensilsCrossed, List, Settings, Pencil, X } from 'lucide-react';
 import { ImageUpload } from '@/components/ImageUpload';
@@ -40,7 +41,9 @@ interface RecipeFormData {
   };
 }
 
-const DIFFICULTY_OPTIONS = [
+type Difficulty = 'easy' | 'medium' | 'hard';
+
+const DIFFICULTY_OPTIONS: { value: Difficulty; label: string; description: string }[] = [
   { value: 'easy', label: 'Easy', description: 'Simple steps, basic skills' },
   { value: 'medium', label: 'Medium', description: 'Some experience needed' },
   { value: 'hard', label: 'Hard', description: 'Advanced techniques' },
@@ -528,15 +531,17 @@ export default function RecipeForm({ recipeId }: RecipeFormProps) {
         const response = await recipeApi.create(cleanedData);
         navigate(`/recipes/${response.data.id}`);
       }
-    } catch (err: any) {
-      setError(err.response?.data?.error || `Failed to ${recipeId ? 'update' : 'create'} recipe`);
+    } catch (err: unknown) {
+      setError(
+        apiErrorMessage(err, `Failed to ${recipeId ? 'update' : 'create'} recipe`)
+      );
     } finally {
       setLoading(false);
       submittingRef.current = false;
     }
   };
 
-  const tabs = [
+  const tabs: { id: 'basics' | 'ingredients' | 'instructions' | 'details'; label: string; icon: JSX.Element }[] = [
     { id: 'basics', label: 'Basics', icon: <FileText className="h-[18px] w-[18px]" strokeWidth={1.5} aria-hidden="true" /> },
     { id: 'ingredients', label: 'Ingredients', icon: <UtensilsCrossed className="h-[18px] w-[18px]" strokeWidth={1.5} aria-hidden="true" /> },
     { id: 'instructions', label: 'Instructions', icon: <List className="h-[18px] w-[18px]" strokeWidth={1.5} aria-hidden="true" /> },
@@ -581,7 +586,7 @@ export default function RecipeForm({ recipeId }: RecipeFormProps) {
           {tabs.map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
+              onClick={() => setActiveTab(tab.id)}
               className={`flex items-center px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
                 activeTab === tab.id
                   ? 'border-primary text-primary'
@@ -710,7 +715,7 @@ export default function RecipeForm({ recipeId }: RecipeFormProps) {
                   <button
                     key={option.value}
                     type="button"
-                    onClick={() => setFormData({ ...formData, difficulty: option.value as any })}
+                    onClick={() => setFormData({ ...formData, difficulty: option.value })}
                     className={`p-4 rounded-lg border transition-colors ${
                       formData.difficulty === option.value
                         ? 'border-primary bg-primary/5'

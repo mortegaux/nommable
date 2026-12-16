@@ -75,7 +75,7 @@ describe('RecipeService', () => {
     it('filters by search query', async () => {
       const result = await service.findAll(TEST_USER_ID, { query: 'Recipe 1' });
       expect(result.data.length).toBeGreaterThan(0);
-      result.data.forEach((r: any) => {
+      result.data.forEach((r) => {
         expect(r.title).toContain('Recipe 1');
       });
       expect(result.total).toBe(result.data.length);
@@ -88,7 +88,7 @@ describe('RecipeService', () => {
 
     it('filters by difficulty', async () => {
       const result = await service.findAll(TEST_USER_ID, { difficulty: 'easy' });
-      result.data.forEach((r: any) => {
+      result.data.forEach((r) => {
         expect(r.difficulty).toBe('easy');
       });
     });
@@ -105,7 +105,7 @@ describe('RecipeService', () => {
       try {
         await service.create(OTHER_USER_ID, buildRecipeDto({ title: 'Other User Recipe' }));
         const result = await service.findAll(TEST_USER_ID, { pageSize: 100 });
-        result.data.forEach((r: any) => {
+        result.data.forEach((r) => {
           expect(r.title).not.toBe('Other User Recipe');
         });
       } finally {
@@ -214,14 +214,14 @@ describe('RecipeService', () => {
       const created = await service.create(localUserId, dto);
       const found = await service.findById(created.id, localUserId);
 
-      const flour = found.ingredients.find((i: any) => i.name === 'all-purpose flour');
+      const flour = found.ingredients.find((i) => i.name === 'all-purpose flour');
       expect(flour).toBeDefined();
-      expect((flour as any).originalText).toBe('2 1/2 cups all-purpose flour (sifted)');
+      expect(flour?.originalText).toBe('2 1/2 cups all-purpose flour (sifted)');
 
       // Manual ingredients have no source text — stays null/undefined, never fabricated.
-      const salt = found.ingredients.find((i: any) => i.name === 'Salt');
+      const salt = found.ingredients.find((i) => i.name === 'Salt');
       expect(salt).toBeDefined();
-      expect((salt as any).originalText ?? null).toBeNull();
+      expect(salt?.originalText ?? null).toBeNull();
     });
 
     it('survives an update that keeps the ingredient', async () => {
@@ -252,10 +252,10 @@ describe('RecipeService', () => {
         ],
       });
 
-      const chickpeas = updated.ingredients.find((i: any) => i.name === 'chickpeas');
+      const chickpeas = updated.ingredients.find((i) => i.name === 'chickpeas');
       expect(chickpeas).toBeDefined();
       expect(chickpeas!.quantity).toBe(2);
-      expect((chickpeas as any).originalText).toBe('1 can chickpeas, drained');
+      expect(chickpeas?.originalText).toBe('1 can chickpeas, drained');
     });
   });
 });

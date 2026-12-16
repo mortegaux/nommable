@@ -7,6 +7,7 @@ import {
   MealPlanGenerationOptions,
   MealPlanSuggestion,
   ImageInput,
+  ProviderError,
 } from '../types';
 
 export class AnthropicProvider implements IAIProvider {
@@ -37,14 +38,15 @@ export class AnthropicProvider implements IAIProvider {
         success: false,
         message: 'Unexpected response from Anthropic',
       };
-    } catch (error: any) {
-      if (error.status === 401) {
+    } catch (err: unknown) {
+      const error = err instanceof Error ? (err as ProviderError) : undefined;
+      if (error?.status === 401) {
         return {
           success: false,
           message: 'Invalid API key',
         };
       }
-      if (error.status === 404) {
+      if (error?.status === 404) {
         return {
           success: false,
           message: `Model "${this.model}" not found`,
@@ -52,7 +54,7 @@ export class AnthropicProvider implements IAIProvider {
       }
       return {
         success: false,
-        message: error.message || 'Failed to connect to Anthropic',
+        message: error?.message || 'Failed to connect to Anthropic',
       };
     }
   }
@@ -80,7 +82,7 @@ export class AnthropicProvider implements IAIProvider {
     return JSON.parse(content.text);
   }
 
-  async enhanceRecipe(recipe: any, enhancementType: string): Promise<string> {
+  async enhanceRecipe(recipe: unknown, enhancementType: string): Promise<string> {
     const { systemPrompt, userPrompt } = buildEnhancePrompts(recipe, enhancementType);
 
     const response = await this.client.messages.create({
@@ -166,7 +168,7 @@ Return a JSON object with: title, description, servings, prepTime (minutes), coo
 If the recipe spans multiple images, combine all information into one complete recipe.`;
 
     // Convert images to Anthropic format
-    const content: Array<any> = [];
+    const content: Anthropic.MessageParam['content'] = [];
 
     // Validate media types
     const validMediaTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];

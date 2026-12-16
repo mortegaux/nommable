@@ -5,6 +5,8 @@ import { useConfirmStore } from '@/store/confirm.store';
 import { useToastStore } from '@/store/toast.store';
 import { Dialog } from '@/components/Dialog';
 import { Bookmark } from 'lucide-react';
+import type { TemplateMeal } from '@nommable/shared';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 
 interface Template {
   id: string;
@@ -12,7 +14,7 @@ interface Template {
   description?: string;
   duration: number;
   tags?: string[];
-  meals: any[];
+  meals: TemplateMeal[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -40,9 +42,9 @@ export function TemplatesModal({ onClose }: TemplatesModalProps) {
     try {
       const response = await mealPlanTemplateApi.getAll();
       setTemplates(response.data);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to load templates:', err);
-      setError(err.response?.data?.error || 'Failed to load templates');
+      setError(apiErrorMessage(err, 'Failed to load templates'));
     } finally {
       setLoading(false);
     }
@@ -61,8 +63,8 @@ export function TemplatesModal({ onClose }: TemplatesModalProps) {
       await mealPlanTemplateApi.delete(templateId);
       setTemplates(templates.filter((t) => t.id !== templateId));
       toast.success(`Template "${template?.name ?? 'template'}" deleted.`);
-    } catch (err: any) {
-      toast.error(err.response?.data?.error || 'Failed to delete template. Please try again.');
+    } catch (err: unknown) {
+      toast.error(apiErrorMessage(err, 'Failed to delete template. Please try again.'));
     }
   };
 
@@ -81,9 +83,14 @@ export function TemplatesModal({ onClose }: TemplatesModalProps) {
       const mealPlanId = response.data.id;
       onClose();
       navigate(`/meal-plans/${mealPlanId}`);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to apply template:', err);
-      toast.error(err.response?.data?.error || 'Failed to create meal plan from template. Please try again.');
+      toast.error(
+        apiErrorMessage(
+          err,
+          'Failed to create meal plan from template. Please try again.'
+        )
+      );
     }
   };
 

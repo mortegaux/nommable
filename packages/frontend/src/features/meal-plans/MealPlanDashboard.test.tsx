@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import type { AxiosResponse } from 'axios';
+import type { MealPlan } from '@nommable/shared';
 import MealPlanDashboard from './MealPlanDashboard';
 import { mealPlanApi } from '@/services/api';
 
@@ -58,7 +60,7 @@ describe('MealPlanDashboard weekly grid layout (#108)', () => {
           },
         ],
       },
-    } as any);
+    } as unknown as AxiosResponse<MealPlan>);
 
     render(
       <MemoryRouter initialEntries={['/meal-plans/plan-week-1']}>

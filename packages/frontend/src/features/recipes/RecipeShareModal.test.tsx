@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import type { AxiosResponse } from 'axios';
+import type { CreateRecipeShareResponse, RecipeShareLink } from '@nommable/shared';
 import { RecipeShareModal } from './RecipeShareModal';
 import { recipeShareApi } from '@/services/api';
 
@@ -11,7 +13,7 @@ vi.mock('@/services/api', () => ({
   },
 }));
 
-const activeLink = {
+const activeLink: RecipeShareLink = {
   id: 'share-1',
   token: 'a'.repeat(64),
   recipeId: 'recipe-1',
@@ -38,8 +40,10 @@ const exhaustedLink = {
   accessCount: 2,
 };
 
-function mockList(shares: unknown[]) {
-  vi.mocked(recipeShareApi.list).mockResolvedValue({ data: { shares } } as any);
+function mockList(shares: RecipeShareLink[]) {
+  vi.mocked(recipeShareApi.list).mockResolvedValue({
+    data: { shares },
+  } as AxiosResponse<{ shares: RecipeShareLink[] }>);
 }
 
 describe('RecipeShareModal (#29)', () => {
@@ -81,7 +85,7 @@ describe('RecipeShareModal (#29)', () => {
         accessCount: 0,
         createdAt: '2026-12-10T00:00:00.000Z',
       },
-    } as any);
+    } as AxiosResponse<CreateRecipeShareResponse>);
 
     render(<RecipeShareModal recipeId="recipe-1" onClose={() => {}} />);
     await waitFor(() => expect(recipeShareApi.list).toHaveBeenCalled());
@@ -116,7 +120,9 @@ describe('RecipeShareModal (#29)', () => {
 
   it('revokes a link and reloads the list', async () => {
     mockList([activeLink]);
-    vi.mocked(recipeShareApi.revoke).mockResolvedValue({ status: 204 } as any);
+    vi.mocked(recipeShareApi.revoke).mockResolvedValue({
+      status: 204,
+    } as AxiosResponse<void>);
 
     render(<RecipeShareModal recipeId="recipe-1" onClose={() => {}} />);
     await waitFor(() => expect(screen.getByText('active')).toBeInTheDocument());

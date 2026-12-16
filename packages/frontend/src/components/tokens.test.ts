@@ -19,10 +19,8 @@ describe('semantic tokens resolve in both themes', () => {
   const rootBlock = String(cssText).split('.dark')[0];
   const darkBlock = String(cssText).split('.dark').slice(1).join('.dark');
 
-  const colors = (tailwindConfig as any).theme.extend.colors as Record<
-    string,
-    any
-  >;
+  const colors = (tailwindConfig as { theme: { extend: { colors: Record<string, unknown> } } })
+    .theme.extend.colors;
 
   const varNames = new Set<string>();
   const walk = (node: unknown) => {

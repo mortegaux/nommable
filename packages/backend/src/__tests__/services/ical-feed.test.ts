@@ -50,7 +50,7 @@ describe('Meal plan iCal feed (#81)', () => {
         mealPlanId: plan.id,
         recipeId: recipe.id,
         date: new Date('2026-12-03'),
-        mealType: 'dinner' as any,
+        mealType: 'dinner',
         servings: 2,
       })
     );

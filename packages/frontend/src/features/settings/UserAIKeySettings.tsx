@@ -3,6 +3,7 @@ import { Check, Key, X } from 'lucide-react';
 import { Callout } from '@/components/Callout';
 import { aiApi } from '@/services/api';
 import { invalidateAIStatus } from '@/hooks/useAIStatus';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 import type { AIProvider, UserAIKeyConfig, AIMode } from '@nommable/shared';
 
 const PROVIDER_LABELS: Record<string, string> = {
@@ -75,8 +76,8 @@ export default function UserAIKeySettings({ hideHeader = false }: { hideHeader?:
       setMessage('Your AI key was saved successfully');
       await load();
       invalidateAIStatus();
-    } catch (error: any) {
-      setMessage(error.response?.data?.error || 'Failed to save your AI key');
+    } catch (error: unknown) {
+      setMessage(apiErrorMessage(error, 'Failed to save your AI key'));
       console.error('Failed to save personal AI key:', error);
     } finally {
       setSaving(false);
@@ -95,8 +96,8 @@ export default function UserAIKeySettings({ hideHeader = false }: { hideHeader?:
       await aiApi.deleteMyConfig();
       setMessage('Your AI key was removed');
       await load();
-    } catch (error: any) {
-      setMessage(error.response?.data?.error || 'Failed to remove your AI key');
+    } catch (error: unknown) {
+      setMessage(apiErrorMessage(error, 'Failed to remove your AI key'));
       console.error('Failed to delete personal AI key:', error);
     } finally {
       setClearing(false);
@@ -115,10 +116,13 @@ export default function UserAIKeySettings({ hideHeader = false }: { hideHeader?:
         baseUrl: provider === 'ollama' ? baseUrl.trim() || undefined : undefined,
       });
       setTestResult(response.data);
-    } catch (error: any) {
+    } catch (error: unknown) {
       setTestResult({
         success: false,
-        message: error.response?.data?.error || error.message || 'Failed to test connection',
+        message: apiErrorMessage(
+          error,
+          (error instanceof Error && error.message) || 'Failed to test connection'
+        ),
       });
     } finally {
       setTesting(false);

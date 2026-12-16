@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
+import type { AxiosResponse } from 'axios';
+import type { MissingIngredient } from '@nommable/shared';
 import { MealPlanShoppingListIntegration } from './MealPlanShoppingListIntegration';
 import { mealPlanApi } from '@/services/api';
 
@@ -50,15 +52,16 @@ describe('MealPlanShoppingListIntegration (#111)', () => {
           { name: 'Basil', recipeTitle: 'Pasta Sauce', recipeId: 'r-1' },
           { name: 'Oats', quantity: 200, unit: 'g', recipeTitle: 'Overnight Oats', recipeId: 'r-2' },
         ],
+        count: 3,
       },
-    } as any);
+    } as AxiosResponse<{ missingIngredients: MissingIngredient[]; count: number }>);
 
     mockedMealPlanApi.addToShoppingList.mockResolvedValue({
       data: {
         message: 'Added 3 ingredients to shopping list',
         shoppingList: { id: 'list-99' },
       },
-    } as any);
+    } as AxiosResponse<{ message: string; shoppingList?: { id: string } }>);
 
     renderIntegration('plan-1');
 
@@ -97,15 +100,16 @@ describe('MealPlanShoppingListIntegration (#111)', () => {
           },
           { name: 'Basil', recipeTitle: 'Pasta Sauce', recipeId: 'r-1' },
         ],
+        count: 2,
       },
-    } as any);
+    } as AxiosResponse<{ missingIngredients: MissingIngredient[]; count: number }>);
 
     mockedMealPlanApi.addToShoppingList.mockResolvedValue({
       data: {
         message: 'Added 2 ingredients to shopping list',
         shoppingList: { id: 'list-99' },
       },
-    } as any);
+    } as AxiosResponse<{ message: string; shoppingList?: { id: string } }>);
 
     renderIntegration('plan-4');
 
@@ -135,8 +139,8 @@ describe('MealPlanShoppingListIntegration (#111)', () => {
 
   it('shows pantry-complete message when no ingredients are missing', async () => {
     mockedMealPlanApi.getMissingIngredients.mockResolvedValue({
-      data: { missingIngredients: [] },
-    } as any);
+      data: { missingIngredients: [] as MissingIngredient[], count: 0 },
+    } as AxiosResponse<{ missingIngredients: MissingIngredient[]; count: number }>);
 
     renderIntegration('plan-2');
 

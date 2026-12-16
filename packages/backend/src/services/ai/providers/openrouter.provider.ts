@@ -49,6 +49,20 @@ const VISION_HINTS = [
   'glm-4v',
 ];
 
+/**
+ * Minimal shape of the axios errors this provider catches. Mocked or
+ * hand-thrown rejections may be plain objects (not Error instances), so
+ * this is intentionally not an intersection with Error.
+ */
+interface OpenRouterRequestError {
+  message?: string;
+  response?: { status?: number; data?: { error?: { message?: string }; message?: string } };
+}
+
+function asRequestError(err: unknown): OpenRouterRequestError {
+  return err !== null && typeof err === 'object' ? (err as OpenRouterRequestError) : {};
+}
+
 function isProbablyVisionCapable(modelId: string): boolean {
   const m = modelId.toLowerCase();
   return VISION_HINTS.some((hint) => m.includes(hint));
@@ -116,11 +130,12 @@ export class OpenRouterProvider extends OpenAIProvider {
     };
   }
 
-  private extractErrorMessage(error: any): string | undefined {
+  private extractErrorMessage(error: unknown): string | undefined {
+    const err = asRequestError(error);
     return (
-      error.response?.data?.error?.message ||
-      error.response?.data?.message ||
-      error.message ||
+      err.response?.data?.error?.message ||
+      err.response?.data?.message ||
+      err.message ||
       undefined
     );
   }
@@ -141,8 +156,8 @@ export class OpenRouterProvider extends OpenAIProvider {
         success: true,
         message: `Connected to OpenRouter${label ? ` (key "${label}")` : ''} using model ${this.model}`,
       };
-    } catch (error: any) {
-      if (error.response?.status === 401) {
+    } catch (error: unknown) {
+      if (asRequestError(error).response?.status === 401) {
         return { success: false, message: 'Invalid OpenRouter API key' };
       }
       return {
@@ -176,7 +191,10 @@ export class OpenRouterProvider extends OpenAIProvider {
   ): Promise<{ buffer: Buffer; mimeType: string }> {
     const model = (modelOverride && modelOverride.trim()) || OPENROUTER_DEFAULT_IMAGE_MODEL;
 
-    let payload: any;
+    type ImagesResponse = {
+      data?: { b64_json?: string; media_type?: string }[];
+    };
+    let payload: ImagesResponse;
     try {
       const response = await axios.post(
         `${OPENROUTER_BASE_URL}/images`,
@@ -184,7 +202,7 @@ export class OpenRouterProvider extends OpenAIProvider {
         { headers: this.headers(), timeout: 120000 }
       );
       payload = response.data;
-    } catch (error: any) {
+    } catch (error: unknown) {
       throw this.mapImageError(error, model);
     }
 
@@ -199,12 +217,13 @@ export class OpenRouterProvider extends OpenAIProvider {
     const buffer = Buffer.from(b64, 'base64');
     return {
       buffer,
-      mimeType: item.media_type || sniffImageMimeType(buffer) || 'image/png',
+      mimeType: item?.media_type || sniffImageMimeType(buffer) || 'image/png',
     };
   }
 
-  private mapImageError(error: any, model: string): Error {
-    const status = error.response?.status;
+  private mapImageError(error: unknown, model: string): Error {
+    const err = asRequestError(error);
+    const status = err.response?.status;
     const detail = this.extractErrorMessage(error);
     if (status === 401) {
       return new Error('Invalid OpenRouter API key. Check your key in AI Settings.');

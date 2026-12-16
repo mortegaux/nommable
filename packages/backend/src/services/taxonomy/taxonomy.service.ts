@@ -21,6 +21,9 @@ const COMMON_TAGS = [
   'Freezer-Friendly', 'Summer', 'Winter', 'Spring', 'Fall',
 ];
 
+/** A recipe viewed through a dynamically-named string-array column (`categories`/`tags`). */
+type RecipeWithColumn = Recipe & Record<string, string[]>;
+
 export class TaxonomyService {
   private taxonomyRepo = AppDataSource.getRepository(Taxonomy);
   private recipeRepo = AppDataSource.getRepository(Recipe);
@@ -96,9 +99,10 @@ export class TaxonomyService {
     const recipes = await this.recipeRepo.find({ where: { userId } });
     for (const recipe of recipes) {
       try {
-        const arr: string[] = (recipe as any)[column] || [];
+        const target = recipe as RecipeWithColumn;
+        const arr: string[] = target[column] || [];
         if (!Array.isArray(arr) || !arr.includes(value)) continue;
-        (recipe as any)[column] = arr.filter((v) => v !== value);
+        target[column] = arr.filter((v) => v !== value);
         await this.recipeRepo.save(recipe);
       } catch (err) {
         logger.error({ err, value, recipeId: recipe.id }, 'Failed to remove value from recipe');
@@ -114,9 +118,10 @@ export class TaxonomyService {
     const recipes = await this.recipeRepo.find({ where: { userId } });
     for (const recipe of recipes) {
       try {
-        const arr: string[] = (recipe as any)[column] || [];
+        const target = recipe as RecipeWithColumn;
+        const arr: string[] = target[column] || [];
         if (!Array.isArray(arr) || !arr.includes(oldName)) continue;
-        (recipe as any)[column] = arr.map((v) => (v === oldName ? newName : v));
+        target[column] = arr.map((v) => (v === oldName ? newName : v));
         await this.recipeRepo.save(recipe);
       } catch (err) {
         logger.error({ err, oldName, newName, recipeId: recipe.id }, 'Failed to rename value in recipe');

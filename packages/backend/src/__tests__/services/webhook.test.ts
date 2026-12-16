@@ -128,7 +128,9 @@ describe('WebhookService (#80)', () => {
       events: ['recipe.created'],
     });
 
-    const postSpy = jest.spyOn(axios, 'post').mockResolvedValue({ status: 200, data: 'ok' } as any);
+    const postSpy = jest
+      .spyOn(axios, 'post')
+      .mockResolvedValue({ status: 200, data: 'ok' } as Awaited<ReturnType<typeof axios.post>>);
 
     await WebhookService.emit(user.id, 'recipe.created', { id: 'r1', title: 'Tacos' }, [0]);
 
@@ -200,7 +202,7 @@ describe('WebhookService (#80)', () => {
         status: 302,
         headers: { location: 'http://169.254.169.254/latest/meta-data/' },
         data: '',
-      } as any);
+      } as Awaited<ReturnType<typeof axios.post>>);
 
     await WebhookService.emit(user.id, 'recipe.created', { id: 'r1' }, [0]);
 
@@ -221,8 +223,8 @@ describe('WebhookService (#80)', () => {
 
     const postSpy = jest
       .spyOn(axios, 'post')
-      .mockResolvedValueOnce({ status: 500 } as any)
-      .mockResolvedValueOnce({ status: 202 } as any);
+      .mockResolvedValueOnce({ status: 500 } as Awaited<ReturnType<typeof axios.post>>)
+      .mockResolvedValueOnce({ status: 202 } as Awaited<ReturnType<typeof axios.post>>);
 
     await WebhookService.emit(user.id, 'meal_plan.created', { id: 'mp1' }, [0, 0, 0]);
     expect(postSpy).toHaveBeenCalledTimes(2);
@@ -254,7 +256,9 @@ describe('WebhookService (#80)', () => {
     const repo = AppDataSource.getRepository(Webhook);
     await repo.update(webhook.id, { secretEncrypted: 'aGk=:aGk=:aGk=' });
 
-    const postSpy = jest.spyOn(axios, 'post').mockResolvedValue({ status: 200, data: 'ok' } as any);
+    const postSpy = jest
+      .spyOn(axios, 'post')
+      .mockResolvedValue({ status: 200, data: 'ok' } as Awaited<ReturnType<typeof axios.post>>);
 
     await WebhookService.emit(user.id, 'recipe.created', { id: 'r1' }, [0]);
 

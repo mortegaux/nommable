@@ -100,7 +100,7 @@ export const feedbackController = {
       }
 
       res.status(201).json(saved);
-    } catch (error: any) {
+    } catch (error: unknown) {
       // Issue #130: input validation is handled by the early returns above;
       // anything reaching here is unexpected — log it and return a generic
       // error instead of echoing internals with a misleading 400.
@@ -129,7 +129,7 @@ export const feedbackController = {
         order: { createdAt: 'DESC' },
       });
       res.json(reports);
-    } catch (error: any) {
+    } catch (error: unknown) {
       // Issue #130: never echo raw error internals to clients; log server-side.
       logger.error({ err: error }, 'Failed to list feedback');
       res.status(500).json({ error: 'Internal server error' });
@@ -152,8 +152,8 @@ export const feedbackController = {
       report.status = status;
       const saved = await feedbackRepo().save(report);
       res.json(saved);
-    } catch (error: any) {
-      res.status(400).json({ error: error.message });
+    } catch (err: unknown) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
     }
   },
 };

@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import type { AxiosResponse } from 'axios';
+import type { PublicRecipeView } from '@nommable/shared';
 import GuestRecipePage from './GuestRecipePage';
 import { recipeShareApi } from '@/services/api';
 
@@ -10,7 +12,7 @@ vi.mock('@/services/api', () => ({
   },
 }));
 
-const sampleRecipe = {
+const sampleRecipe: PublicRecipeView = {
   title: 'Grandma\'s Pancakes',
   description: 'Fluffy pancakes for the family',
   servings: 4,
@@ -42,7 +44,9 @@ describe('GuestRecipePage (#29)', () => {
   });
 
   it('renders the shared recipe without authentication', async () => {
-    vi.mocked(recipeShareApi.getShared).mockResolvedValue({ data: sampleRecipe } as any);
+    vi.mocked(recipeShareApi.getShared).mockResolvedValue({
+      data: sampleRecipe,
+    } as AxiosResponse<PublicRecipeView>);
 
     renderPage();
 

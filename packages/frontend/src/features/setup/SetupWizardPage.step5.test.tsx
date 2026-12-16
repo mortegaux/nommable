@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import type { AxiosResponse } from 'axios';
+import type { User } from '@nommable/shared';
 import SetupWizardPage from './SetupWizardPage';
 import { setupApi } from '@/services/api';
 import { useAuthStore } from '@/store/auth.store';
@@ -27,15 +29,24 @@ describe('SetupWizardPage completion flow (#102, #111)', () => {
 
     mockedSetupApi.getStatus.mockResolvedValue({
       data: { needsSetup: true, managedKeyDetected: true },
-    } as any);
+    } as AxiosResponse<{ needsSetup: boolean; managedKeyDetected?: boolean }>);
 
+    const user = { id: 'admin-1', username: 'admin', role: 'admin' } as User;
     mockedSetupApi.complete.mockResolvedValue({
       data: {
-        user: { id: 'admin-1', username: 'admin', role: 'admin' },
+        message: 'Setup complete',
+        user,
         token: 'tok-123',
+        accessToken: 'tok-123',
         managedKeyDetected: true,
       },
-    } as any);
+    } as AxiosResponse<{
+      message: string;
+      user: User;
+      token: string;
+      accessToken: string;
+      managedKeyDetected?: boolean;
+    }>);
   });
 
   it('reaches Step 5 completion screen even after setAuthFromSetup clears needsSetup', async () => {

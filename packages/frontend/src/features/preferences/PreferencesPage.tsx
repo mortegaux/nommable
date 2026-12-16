@@ -380,7 +380,7 @@ export default function PreferencesPage() {
                 onChange={(e) =>
                   setPreferences({
                     ...preferences,
-                    skillLevel: e.target.value as any,
+                    skillLevel: (e.target.value || undefined) as UserPreferences['skillLevel'],
                   })
                 }
                 className="w-full rounded-lg border border-input bg-background px-4 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
@@ -443,7 +443,7 @@ export default function PreferencesPage() {
                 onChange={(e) =>
                   setPreferences({
                     ...preferences,
-                    spiceTolerance: e.target.value as any,
+                    spiceTolerance: (e.target.value || undefined) as UserPreferences['spiceTolerance'],
                   })
                 }
                 className="w-full rounded-lg border border-input bg-background px-4 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
@@ -468,7 +468,7 @@ export default function PreferencesPage() {
                 onChange={(e) =>
                   setPreferences({
                     ...preferences,
-                    budgetLevel: e.target.value as any,
+                    budgetLevel: (e.target.value || undefined) as UserPreferences['budgetLevel'],
                   })
                 }
                 className="w-full rounded-lg border border-input bg-background px-4 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"

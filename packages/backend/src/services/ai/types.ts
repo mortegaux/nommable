@@ -11,7 +11,7 @@ export interface AIProviderConfig {
 export interface IAIProvider {
   testConnection(): Promise<{ success: boolean; message: string }>;
   generateRecipe(prompt: string, options?: RecipeGenerationOptions): Promise<AIGeneratedRecipe>;
-  enhanceRecipe(recipe: any, enhancementType: string): Promise<string>;
+  enhanceRecipe(recipe: unknown, enhancementType: string): Promise<string>;
   substituteIngredient(
     ingredient: string,
     reason?: string,
@@ -37,6 +37,12 @@ export interface ImageInput {
   data: Buffer | string; // Buffer for binary data, string for base64
   mimeType: string; // e.g., 'image/png', 'image/jpeg'
 }
+
+/**
+ * Shape of SDK provider errors: an Error carrying an HTTP status. Used to
+ * narrow `unknown` catch variables without `any`.
+ */
+export type ProviderError = Error & { status?: number };
 
 export interface RecipeGenerationOptions {
   ingredients?: string[];

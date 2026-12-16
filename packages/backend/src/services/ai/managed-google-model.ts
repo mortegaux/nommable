@@ -117,17 +117,21 @@ export async function fetchLiveGoogleModelIds(apiKey: string): Promise<string[] 
     );
     const models = response.data?.models;
     if (!Array.isArray(models)) return null;
-    const ids = models
-      .filter((m: any) => m?.supportedGenerationMethods?.includes('generateContent'))
-      .map((m: any) => String(m?.name ?? '').replace(/^models\//, ''))
+    interface GoogleModelEntry {
+      name?: string;
+      supportedGenerationMethods?: string[];
+    }
+    const ids = (models as GoogleModelEntry[])
+      .filter((m) => m?.supportedGenerationMethods?.includes('generateContent'))
+      .map((m) => String(m?.name ?? '').replace(/^models\//, ''))
       .filter((id: string) => id.length > 0);
     if (ids.length === 0) return null;
     liveListCache = { timestamp: Date.now(), ids };
     return ids;
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.warn(
       'Managed Google model resolution: live model list fetch failed, using fallback chain:',
-      err?.message
+      err instanceof Error ? err.message : err
     );
     return null;
   }

@@ -3,7 +3,13 @@ import { Check, RefreshCw, X } from 'lucide-react';
 import { Callout } from '@/components/Callout';
 import { aiApi } from '@/services/api';
 import { invalidateAIStatus } from '@/hooks/useAIStatus';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 import type { AIProvider, AIModelInfo, AIMode } from '@nommable/shared';
+
+/** Minimal shape of the axios errors this page inspects. */
+type ApiRequestError = Error & {
+  response?: { status?: number; data?: { message?: string; error?: string } };
+};
 
 /** Display names for providers an operator may configure via env keys. */
 const ENV_PROVIDER_LABELS: Record<string, string> = {
@@ -160,8 +166,9 @@ export default function AISettingsPage({ hideHeader = false }: { hideHeader?: bo
       setHasImageApiKey(!!config.hasImageApiKey);
 
       await loadModels(loadedProvider, false, loadedModel, loadedBaseUrl);
-    } catch (error: any) {
-      if (error.response?.status !== 404) {
+    } catch (err: unknown) {
+      const error = err instanceof Error ? (err as ApiRequestError) : undefined;
+      if (error?.response?.status !== 404) {
         console.error('Failed to load AI config:', error);
       }
       setHasExisting(false);
@@ -236,9 +243,8 @@ export default function AISettingsPage({ hideHeader = false }: { hideHeader?: bo
       setImageApiKey('');
       // Bust the cached AI status so buttons update their visual state immediately.
       invalidateAIStatus();
-    } catch (error: any) {
-      const errorMsg = error.response?.data?.error || 'Failed to save AI settings';
-      setMessage(errorMsg);
+    } catch (error: unknown) {
+      setMessage(apiErrorMessage(error, 'Failed to save AI settings'));
       console.error('Failed to save AI config:', error);
     } finally {
       setSaving(false);
@@ -258,13 +264,14 @@ export default function AISettingsPage({ hideHeader = false }: { hideHeader?: bo
         baseUrl: baseUrl ? baseUrl.trim() : undefined,
       });
       setTestResult(response.data);
-    } catch (error: any) {
+    } catch (err: unknown) {
+      const error = err instanceof Error ? (err as ApiRequestError) : undefined;
       const errorMsg =
-        error.response?.data?.message ||
-        error.response?.data?.error ||
-        (error.response?.status === 502
+        error?.response?.data?.message ||
+        error?.response?.data?.error ||
+        (error?.response?.status === 502
           ? 'Backend service is starting up or temporarily unreachable (502 Bad Gateway). Please wait a few seconds and try again.'
-          : error.message) ||
+          : error?.message) ||
         'Failed to test connection. Make sure you have entered valid credentials or saved your settings.';
       setTestResult({
         success: false,

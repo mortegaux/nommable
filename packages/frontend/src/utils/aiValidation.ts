@@ -1,6 +1,20 @@
 import { aiApi } from '@/services/api';
 import type { AIMode } from '@nommable/shared';
 
+/**
+ * Minimal shape of the axios errors AI status checks inspect. Tests (and
+ * hand-thrown rejections) pass plain objects rather than Error instances,
+ * so this is not an intersection with Error.
+ */
+interface AiRequestError {
+  code?: string;
+  response?: { data?: { code?: string; error?: string } };
+}
+
+function asAiRequestError(err: unknown): AiRequestError | undefined {
+  return err !== null && typeof err === 'object' ? (err as AiRequestError) : undefined;
+}
+
 export interface AIConfigStatus {
   isConfigured: boolean;
   isEnabled: boolean;
@@ -27,7 +41,8 @@ export async function checkAIConfiguration(): Promise<AIConfigStatus> {
   try {
     const response = await aiApi.getStatus();
     return { ...response.data, isReachable: true };
-  } catch (error: any) {
+  } catch (err: unknown) {
+    const error = asAiRequestError(err);
     const isNetworkError =
       !error?.response || error?.code === 'ECONNABORTED' || error?.code === 'ERR_NETWORK';
     return {
@@ -70,7 +85,8 @@ export function aiUnavailableMessage(status: AIConfigStatus): string {
  *   interceptor also opens the out-of-credits modal for 402s).
  * Anything else falls back to the server's message, then the caller's.
  */
-export function aiErrorMessage(error: any, fallback: string): string {
+export function aiErrorMessage(err: unknown, fallback: string): string {
+  const error = asAiRequestError(err);
   const code = error?.response?.data?.code;
   if (code === 'AI_KEY_REQUIRED') {
     return 'Add your API key in Settings → AI to use this feature.';

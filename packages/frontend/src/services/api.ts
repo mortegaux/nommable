@@ -57,6 +57,8 @@ import type {
   MealPlanTemplateCreateDto,
   PantryItemCreateDto,
   UpdateUserPreferencesDto,
+  UserPreferences,
+  MissingIngredient,
 } from '@nommable/shared';
 
 /**
@@ -359,7 +361,10 @@ export const mealPlanApi = {
   commitPreview: (data: MealPlanCommitWithPreview) =>
     api.post('/meal-plans/commit', data),
   // Shopping list integration
-  getMissingIngredients: (id: string) => api.get(`/meal-plans/${id}/missing-ingredients`),
+  getMissingIngredients: (id: string) =>
+    api.get<{ missingIngredients: MissingIngredient[]; count: number }>(
+      `/meal-plans/${id}/missing-ingredients`
+    ),
   addToShoppingList: (
     id: string,
     options?: { shoppingListId?: string; pantryMode?: 'mark' | 'exclude' }
@@ -555,7 +560,7 @@ export const analyticsApi = {
 
 // Preferences API
 export const preferencesApi = {
-  getPreferences: () => api.get('/preferences'),
+  getPreferences: () => api.get<UserPreferences>('/preferences'),
   updatePreferences: (data: UpdateUserPreferencesDto) =>
     api.put('/preferences', data),
   deletePreferences: () => api.delete('/preferences'),

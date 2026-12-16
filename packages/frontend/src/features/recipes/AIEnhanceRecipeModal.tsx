@@ -3,6 +3,14 @@ import { useAuthStore } from '@/store/auth.store';
 import { recipeApi } from '@/services/api';
 import { FileText, Lightbulb, Loader2, RefreshCw } from 'lucide-react';
 import { Dialog } from '@/components/Dialog';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
+
+/** Shape of the AI enhancement response, keyed by enhancement type. */
+interface EnhanceResult {
+  improvedInstructions?: string[];
+  tips?: string[];
+  optimizations?: { original: string; suggestion: string; reason?: string }[];
+}
 
 interface AIEnhanceRecipeModalProps {
   recipeId: string;
@@ -97,7 +105,7 @@ export function AIEnhanceRecipeModal({
 }: AIEnhanceRecipeModalProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [result, setResult] = useState<any>(null);
+  const [result, setResult] = useState<EnhanceResult | null>(null);
 
   const info = ENHANCEMENT_INFO[enhancementType];
 
@@ -113,9 +121,11 @@ export function AIEnhanceRecipeModal({
       // Enhancement is a metered AI generation — refresh the credits badge
       // so it stays accurate without a page reload.
       await useAuthStore.getState().refreshUser();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to enhance recipe:', err);
-      setError(err.response?.data?.error || 'Failed to enhance recipe. Please check your AI configuration.');
+      setError(
+        apiErrorMessage(err, 'Failed to enhance recipe. Please check your AI configuration.')
+      );
     } finally {
       setLoading(false);
     }
@@ -140,9 +150,10 @@ export function AIEnhanceRecipeModal({
         // now, then replace each matched ingredient with its suggestion.
         const { data: current } = await recipeApi.getById(recipeId);
         const currentIngredients = current.ingredients ?? [];
+        const optimizations = result.optimizations;
         let applied = 0;
         const nextIngredients = currentIngredients.map((ing) => {
-          const match = result.optimizations.find((opt: any) => {
+          const match = optimizations.find((opt) => {
             if (!opt?.original || !opt?.suggestion) return false;
             const original = normalizeLine(opt.original);
             return promptLineOf(ing) === original || normalizeLine(ing.name) === original;
@@ -165,9 +176,9 @@ export function AIEnhanceRecipeModal({
       }
       onSuccess();
       onClose();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to apply enhancement:', err);
-      setError(err.response?.data?.error || 'Failed to apply changes.');
+      setError(apiErrorMessage(err, 'Failed to apply changes.'));
     } finally {
       setApplying(false);
     }
@@ -245,7 +256,7 @@ export function AIEnhanceRecipeModal({
                 {enhancementType === 'optimize_ingredients' && result.optimizations && (
                   <div className="space-y-3">
                     <p className="text-sm text-muted-foreground mb-3">Ingredient optimization suggestions:</p>
-                    {result.optimizations.map((opt: any, index: number) => (
+                    {result.optimizations.map((opt, index) => (
                       <div key={index} className="bg-background rounded-lg p-3 border border-border">
                         <div className="font-medium text-foreground mb-1">
                           {opt.original} → {opt.suggestion}

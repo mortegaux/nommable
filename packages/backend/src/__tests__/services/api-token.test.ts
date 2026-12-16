@@ -3,6 +3,8 @@ import { AppDataSource } from '../../db/data-source';
 import { ApiTokenService } from '../../services/auth/api-token.service';
 import { authMiddleware, AuthRequest } from '../../api/middleware/auth';
 import { UserRole } from '@nommable/shared';
+import type { ApiTokenScope } from '../../db/entities';
+import type { Response } from 'express';
 
 describe('ApiTokenService & authMiddleware (#109)', () => {
   async function createTestUser(): Promise<string> {
@@ -22,7 +24,7 @@ describe('ApiTokenService & authMiddleware (#109)', () => {
     expect(token.startsWith('nom_')).toBe(true);
     expect(record.name).toBe('Home Assistant');
     expect(record.tokenPrefix).toBe(token.slice(0, 12));
-    expect((record as any).tokenHash).toBeUndefined();
+    expect((record as unknown as Record<string, unknown>).tokenHash).toBeUndefined();
 
     const verifiedUser = await ApiTokenService.verifyToken(token);
     expect(verifiedUser?.id).toBe(userId);
@@ -43,7 +45,7 @@ describe('ApiTokenService & authMiddleware (#109)', () => {
     const res = {
       status: jest.fn().mockReturnThis(),
       json: jest.fn().mockReturnThis(),
-    } as any;
+    } as unknown as Response;
     const next = jest.fn();
 
     await authMiddleware(req, res, next);
@@ -102,7 +104,7 @@ describe('ApiTokenService & authMiddleware (#109)', () => {
   it('rejects invalid scopes at creation', async () => {
     const userId = await createTestUser();
     await expect(
-      ApiTokenService.createToken(userId, 'Bad', undefined, 'admin' as any)
+      ApiTokenService.createToken(userId, 'Bad', undefined, 'admin' as ApiTokenScope)
     ).rejects.toThrow(/scope/i);
   });
 
@@ -119,7 +121,7 @@ describe('ApiTokenService & authMiddleware (#109)', () => {
     const res = {
       status: jest.fn().mockReturnThis(),
       json: jest.fn().mockReturnThis(),
-    } as any;
+    } as unknown as Response;
     const next = jest.fn();
 
     await authMiddleware(req, res, next);

@@ -6,6 +6,7 @@ import { Callout } from '@/components/Callout';
 import { Dialog } from '@/components/Dialog';
 import { compressImages } from '@/utils/compressImage';
 import type { RecipeCreateDto, DuplicateCheckResult } from '@nommable/shared';
+import { apiErrorMessage } from '@/utils/apiErrorMessage';
 
 interface RecipeImportExportProps {
   onClose: () => void;
@@ -44,8 +45,8 @@ export function RecipeImportExport({ onClose }: RecipeImportExportProps) {
       const response = await recipeApi.importFromUrl(url);
       navigate(`/recipes/${response.data.id}`);
       onClose();
-    } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to import recipe. Make sure the URL is valid.');
+    } catch (err: unknown) {
+      setError(apiErrorMessage(err, 'Failed to import recipe. Make sure the URL is valid.'));
     } finally {
       setLoading(false);
     }
@@ -73,9 +74,11 @@ export function RecipeImportExport({ onClose }: RecipeImportExportProps) {
     try {
       const response = await recipeApi.extractFromText(pastedText);
       setExtractedRecipe(response.data);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to extract recipe from text:', err);
-      setError(err.response?.data?.error || 'Failed to parse recipe text. Please check the text and try again.');
+      setError(
+        apiErrorMessage(err, 'Failed to parse recipe text. Please check the text and try again.')
+      );
     } finally {
       setLoading(false);
     }
@@ -108,9 +111,14 @@ export function RecipeImportExport({ onClose }: RecipeImportExportProps) {
     try {
       const response = await recipeApi.extractFromImages(files);
       setExtractedRecipe(response.data);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to extract recipe:', err);
-      setError(err.response?.data?.error || 'Failed to extract recipe. Please check your AI configuration and try again.');
+      setError(
+        apiErrorMessage(
+          err,
+          'Failed to extract recipe. Please check your AI configuration and try again.'
+        )
+      );
     } finally {
       setLoading(false);
     }
@@ -138,9 +146,9 @@ export function RecipeImportExport({ onClose }: RecipeImportExportProps) {
       // Close modal and navigate to the new recipe
       onClose();
       navigate(`/recipes/${recipeId}`);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to save recipe:', err);
-      setError(err.response?.data?.error || 'Failed to save recipe');
+      setError(apiErrorMessage(err, 'Failed to save recipe'));
       setLoading(false);
     }
   };

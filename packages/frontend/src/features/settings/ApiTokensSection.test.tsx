@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import type { AxiosResponse } from 'axios';
 import { ApiTokensSection } from './ApiTokensSection';
-import { tokenApi } from '@/services/api';
+import { tokenApi, type ApiTokenRecord } from '@/services/api';
 
 vi.mock('@/services/api', () => ({
   tokenApi: {
@@ -19,38 +20,37 @@ describe('ApiTokensSection (#109, #111)', () => {
   });
 
   it('lists active tokens, creates a new token showing raw value once, and revokes tokens', async () => {
-    mockedTokenApi.list.mockResolvedValue({
-      data: {
-        tokens: [
-          {
-            id: 'tok-1',
-            name: 'Existing HA',
-            tokenPrefix: 'nom_11112222',
-            lastUsedAt: null,
-            expiresAt: null,
-            revokedAt: null,
-            createdAt: '2026-12-01T00:00:00.000Z',
-          },
-        ],
-      },
-    } as any);
+    const existingToken: ApiTokenRecord = {
+      id: 'tok-1',
+      name: 'Existing HA',
+      tokenPrefix: 'nom_11112222',
+      scope: 'full',
+      lastUsedAt: null,
+      expiresAt: null,
+      revokedAt: null,
+      createdAt: '2026-12-01T00:00:00.000Z',
+    };
+    mockedTokenApi.list.mockResolvedValue({ data: { tokens: [existingToken] } } as AxiosResponse<{
+      tokens: ApiTokenRecord[];
+    }>);
 
+    const newToken: ApiTokenRecord = {
+      id: 'tok-2',
+      name: 'Home Assistant',
+      tokenPrefix: 'nom_secret_t',
+      scope: 'full',
+      lastUsedAt: null,
+      expiresAt: null,
+      revokedAt: null,
+      createdAt: '2026-12-03T00:00:00.000Z',
+    };
     mockedTokenApi.create.mockResolvedValue({
-      data: {
-        token: 'nom_secret_token_value_123456',
-        record: {
-          id: 'tok-2',
-          name: 'Home Assistant',
-          tokenPrefix: 'nom_secret_t',
-          lastUsedAt: null,
-          expiresAt: null,
-          revokedAt: null,
-          createdAt: '2026-12-03T00:00:00.000Z',
-        },
-      },
-    } as any);
+      data: { token: 'nom_secret_token_value_123456', record: newToken },
+    } as AxiosResponse<{ token: string; record: ApiTokenRecord }>);
 
-    mockedTokenApi.revoke.mockResolvedValue({ data: { message: 'API token revoked' } } as any);
+    mockedTokenApi.revoke.mockResolvedValue({
+      data: { message: 'API token revoked' },
+    } as AxiosResponse<{ message: string }>);
 
     render(<ApiTokensSection />);
 
@@ -86,22 +86,22 @@ describe('ApiTokensSection (#109, #111)', () => {
   });
 
   it('creates a calendar-feed token and offers the iCal URL copy button', async () => {
-    mockedTokenApi.list.mockResolvedValue({ data: { tokens: [] } } as any);
+    mockedTokenApi.list.mockResolvedValue({
+      data: { tokens: [] as ApiTokenRecord[] },
+    } as AxiosResponse<{ tokens: ApiTokenRecord[] }>);
+    const feedToken: ApiTokenRecord = {
+      id: 'tok-3',
+      name: 'Apple Calendar',
+      tokenPrefix: 'nom_feed_to',
+      scope: 'feed',
+      lastUsedAt: null,
+      expiresAt: null,
+      revokedAt: null,
+      createdAt: '2026-12-04T00:00:00.000Z',
+    };
     mockedTokenApi.create.mockResolvedValue({
-      data: {
-        token: 'nom_feed_token_value_123456',
-        record: {
-          id: 'tok-3',
-          name: 'Apple Calendar',
-          tokenPrefix: 'nom_feed_to',
-          scope: 'feed',
-          lastUsedAt: null,
-          expiresAt: null,
-          revokedAt: null,
-          createdAt: '2026-12-04T00:00:00.000Z',
-        },
-      },
-    } as any);
+      data: { token: 'nom_feed_token_value_123456', record: feedToken },
+    } as AxiosResponse<{ token: string; record: ApiTokenRecord }>);
 
     render(<ApiTokensSection />);
 

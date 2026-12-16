@@ -1,4 +1,5 @@
 import request from 'supertest';
+import type { Response } from 'supertest';
 import { createApp } from '../../app';
 import { createTestToken } from '../helpers/auth';
 import { AppDataSource } from '../../db/data-source';
@@ -79,7 +80,7 @@ async function createShare(
   recipeId: string,
   token: string,
   body: Record<string, unknown> = {}
-): Promise<any> {
+): Promise<Response> {
   const res = await request(app)
     .post(`/api/recipes/${recipeId}/shares`)
     .set('Authorization', `Bearer ${token}`)
