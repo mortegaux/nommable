@@ -112,6 +112,19 @@ describe('Invitation validation (/api/invitations)', () => {
     expect(login.body.token).toBeTruthy();
   });
 
+  it('rejects a too-short password at the invite-register gate (L-5)', async () => {
+    const inv = await createInvitation('shortpw@example.com');
+    const reg = await request(app)
+      .post('/api/auth/register/invite')
+      .send({ token: inv.token, username: 'shortpw', password: 'short1' });
+    expect(reg.status).toBe(400);
+    expect(reg.body.error).toMatch(/at least 8 characters/i);
+
+    // The token was NOT consumed by the rejected attempt.
+    const validate = await request(app).get(`/api/invitations/validate/${inv.token}`);
+    expect(validate.status).toBe(200);
+  });
+
   // ---------- admin routes stay protected ----------
 
   it('keeps the admin invitation routes behind auth', async () => {

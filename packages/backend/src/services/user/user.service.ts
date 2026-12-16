@@ -258,8 +258,11 @@ export class UserService {
     const temporaryPassword =
       newPassword && newPassword.trim() ? newPassword.trim() : generatePassword(12);
 
-    if (temporaryPassword.length < 6) {
-      throw new Error('Password must be at least 6 characters');
+    // Match Better Auth's minPasswordLength (lib/auth.ts) — an admin-set
+    // password must be one the user could also have chosen at registration
+    // (audit L-5).
+    if (temporaryPassword.length < 8) {
+      throw new Error('Password must be at least 8 characters');
     }
 
     // Update the credential in Better Auth's account table (scrypt hash)

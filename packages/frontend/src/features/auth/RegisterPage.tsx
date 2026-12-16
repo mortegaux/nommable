@@ -52,8 +52,8 @@ export default function RegisterPage() {
       return;
     }
 
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters');
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters');
       return;
     }
 
@@ -170,7 +170,7 @@ export default function RegisterPage() {
                 )}
               </button>
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">At least 6 characters</p>
+            <p className="mt-1 text-xs text-muted-foreground">At least 8 characters</p>
           </div>
 
           <div>
