@@ -386,11 +386,13 @@ export class WebhookService {
     }
 
     const deliveryRepo = AppDataSource.getRepository(WebhookDelivery);
+    // The payload is deliberately NOT persisted (audit M-5): delivery
+    // history keeps event/status metadata only, so recipe/meal-plan data
+    // never accumulates at rest in the database or in backups.
     const saved = await deliveryRepo.save(
       deliveryRepo.create({
         webhookId: webhook.id,
         event,
-        payload,
         status,
         statusCode,
         error: errorMsg,

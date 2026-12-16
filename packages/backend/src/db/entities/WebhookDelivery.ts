@@ -23,8 +23,12 @@ export class WebhookDelivery {
   @Column('varchar')
   event!: string;
 
-  @Column('simple-json')
-  payload!: Record<string, unknown>;
+  // NOTE (audit M-5): the full event payload used to be stored here. It is
+  // no longer persisted — the delivery log only needs event/status metadata,
+  // and retaining recipe/meal-plan data at rest exposed it in database
+  // leaks and unencrypted backups. The outbound delivery still sends the
+  // payload to the receiver; it is just not kept. See migration
+  // 1799100000000-DropWebhookDeliveryPayload.
 
   @Column('varchar')
   status!: 'success' | 'failed';

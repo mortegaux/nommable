@@ -5,30 +5,27 @@ import { EmailService } from '../../services/email/email.service';
 import { AppError } from '../middleware';
 import { config } from '../../config';
 
-function getFrontendBaseUrl(req: AuthRequest): string {
-  const originHeader = req.get('origin') || req.get('referer');
-  let base = originHeader ? originHeader.replace(/\/$/, '') : '';
-  if (base) {
+/**
+ * Frontend base URL for invitation links (audit M-8). Derived strictly from
+ * server config (CORS_ORIGIN, which DEPLOYMENT.md instructs operators to
+ * set to the instance's public URL) — never from request headers, which a
+ * client can spoof to have invitation tokens emailed to an attacker domain.
+ */
+function getFrontendBaseUrl(): string {
+  const candidates =
+    typeof config.cors.origin === 'string'
+      ? [config.cors.origin]
+      : Array.isArray(config.cors.origin)
+        ? config.cors.origin
+        : [];
+  for (const candidate of candidates) {
     try {
-      const parsed = new URL(base);
-      base = parsed.origin;
+      return new URL(candidate).origin;
     } catch {
-      // ignore
+      // Skip misconfigured entries; fall through to the next candidate.
     }
   }
-  if (!base || base.includes('/api')) {
-    if (typeof config.cors.origin === 'string' && config.cors.origin !== '*') {
-      base = config.cors.origin;
-    } else {
-      const host = req.get('host') || 'localhost:8765';
-      base = `${req.protocol}://${host}`;
-    }
-  }
-  // Common self-hosted Portainer mapping: backend port 8766 -> frontend port 8765
-  if (base.includes(':8766')) {
-    base = base.replace(':8766', ':8765');
-  }
-  return base;
+  return 'http://localhost:5173';
 }
 
 export class InvitationController {
@@ -39,7 +36,7 @@ export class InvitationController {
 
       const invitation = await InvitationService.createInvitation(adminId, email, role);
 
-      const frontendBase = getFrontendBaseUrl(req);
+      const frontendBase = getFrontendBaseUrl();
       const inviteUrl = `${frontendBase}/register?token=${invitation.token}`;
 
       // Send invitation email via SMTP (gracefully falls back if not configured)
@@ -69,7 +66,7 @@ export class InvitationController {
     try {
       const adminId = req.userId!;
       const invitations = await InvitationService.getPendingInvitations(adminId);
-      const frontendBase = getFrontendBaseUrl(req);
+      const frontendBase = getFrontendBaseUrl();
 
       res.json(
         invitations.map((inv) => ({
@@ -114,7 +111,7 @@ export class InvitationController {
       const adminId = req.userId!;
 
       const invitation = await InvitationService.resendInvitation(id, adminId);
-      const frontendBase = getFrontendBaseUrl(req);
+      const frontendBase = getFrontendBaseUrl();
       const inviteUrl = `${frontendBase}/register?token=${invitation.token}`;
       const emailResult = await EmailService.sendInvitation(invitation, inviteUrl);
 

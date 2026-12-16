@@ -80,8 +80,9 @@ function parseCorsOrigin(value: string): string | string[] | boolean {
 }
 
 // Dev-only default auth secret. It is committed to the public repository,
-// so it must never be used as key material (issue #129); the production
-// guard below refuses to boot with it.
+// so it must never be used as key material (issue #129). The guards below
+// refuse to boot with it in production, and refuse to bind a non-loopback
+// host with it in any environment (audit M-7); loopback dev gets a warning.
 const DEV_DEFAULT_AUTH_SECRET = '***';
 
 function resolveAuthSecret(): string {
@@ -247,6 +248,34 @@ if (
 ) {
   logger.fatal('BETTER_AUTH_SECRET (or JWT_SECRET as legacy alias) is required in production. Set a long random string.');
   process.exit(1);
+}
+
+/**
+ * Audit M-7: the dev-default auth secret is public knowledge (it lives in
+ * this repository), so the server must never expose it beyond a developer's
+ * own machine. Production is already refused above; here we also refuse to
+ * bind a non-loopback host with the default secret in any environment, and
+ * print a loud warning when it is used at all (local development).
+ */
+function isLoopbackHost(host: string): boolean {
+  const h = host.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  return h === 'localhost' || h === '::1' || h.startsWith('127.');
+}
+
+if (authSecret === DEV_DEFAULT_AUTH_SECRET) {
+  if (!isLoopbackHost(config.host)) {
+    logger.fatal(
+      `Refusing to bind host "${config.host}" with the public dev-default auth secret. ` +
+        'Set BETTER_AUTH_SECRET to a long random string (e.g. openssl rand -hex 32), ' +
+        'or bind to localhost.'
+    );
+    process.exit(1);
+  }
+  logger.warn(
+    'BETTER_AUTH_SECRET is not set — using the public dev-default auth secret. ' +
+      'Anyone with access to this repository can forge session tokens with it. ' +
+      'This is only acceptable for local development; set a real secret for any shared instance.'
+  );
 }
 // ENCRYPTION_KEY must be explicitly set in production. Note: we check the raw
 // env var, not the resolved value, because resolveEncryptionKey() derives a
