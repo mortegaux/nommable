@@ -682,7 +682,6 @@ export interface WebhookDeliveryRecord {
   id: string;
   webhookId: string;
   event: string;
-  payload: Record<string, unknown>;
   status: 'success' | 'failed';
   statusCode: number | null;
   error: string | null;
