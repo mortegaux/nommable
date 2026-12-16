@@ -8,6 +8,7 @@ import type { BackupPreview } from '@nommable/shared';
 
 const mockGetSystemStatus = vi.fn();
 const mockExportBackup = vi.fn();
+const mockExportBackupEncrypted = vi.fn();
 const mockPreviewRestore = vi.fn();
 const mockConfirmRestore = vi.fn();
 const mockListServerBackups = vi.fn();
@@ -18,6 +19,7 @@ vi.mock('@/services/api', () => ({
   settingsApi: {
     getSystemStatus: (...args: unknown[]) => mockGetSystemStatus(...args),
     exportBackup: (...args: unknown[]) => mockExportBackup(...args),
+    exportBackupEncrypted: (...args: unknown[]) => mockExportBackupEncrypted(...args),
     previewRestore: (...args: unknown[]) => mockPreviewRestore(...args),
     confirmRestore: (...args: unknown[]) => mockConfirmRestore(...args),
     listServerBackups: (...args: unknown[]) => mockListServerBackups(...args),
@@ -118,6 +120,103 @@ describe('BackupRestoreSection (issue #71)', () => {
     expect(createObjectURL).toHaveBeenCalledWith(blob);
     await waitFor(() => expect(screen.getByText('Backup downloaded.')).toBeTruthy());
     vi.unstubAllGlobals();
+  });
+
+  it('encryption toggle reveals the passphrase input and the no-recovery warning (M-3)', () => {
+    useAuthStore.setState({ user: adminUser } as never);
+    renderSection();
+    const toggle = screen.getByRole('checkbox', { name: /Encrypt with a passphrase/ });
+    expect((toggle as HTMLInputElement).checked).toBe(false);
+    expect(screen.queryByLabelText('Backup passphrase')).toBeNull();
+    fireEvent.click(toggle);
+    expect((toggle as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByLabelText('Backup passphrase')).toBeTruthy();
+    expect(screen.getByText(/There is no recovery/)).toBeTruthy();
+  });
+
+  it('encrypting with an empty passphrase is blocked before any export', async () => {
+    useAuthStore.setState({ user: adminUser } as never);
+    renderSection();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Encrypt with a passphrase/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download backup' }));
+    expect(
+      screen.getByText(/Enter a passphrase to encrypt the backup, or turn encryption off/)
+    ).toBeTruthy();
+    expect(mockExportBackupEncrypted).not.toHaveBeenCalled();
+    expect(mockExportBackup).not.toHaveBeenCalled();
+  });
+
+  it('encrypt export downloads an encrypted archive and clears the passphrase', async () => {
+    useAuthStore.setState({ user: adminUser } as never);
+    const blob = new Blob(['fake-enc'], { type: 'application/octet-stream' });
+    mockExportBackupEncrypted.mockResolvedValue({
+      data: blob,
+      headers: {
+        'content-disposition': 'attachment; filename="nommable-backup-123.zip.enc"',
+      },
+    });
+    const createObjectURL = vi.fn(() => 'blob:fake');
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL });
+    renderSection();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Encrypt with a passphrase/ }));
+    fireEvent.change(screen.getByLabelText('Backup passphrase'), {
+      target: { value: 'super-secret' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Download backup' }));
+    await waitFor(() =>
+      expect(mockExportBackupEncrypted).toHaveBeenCalledWith('super-secret')
+    );
+    expect(mockExportBackup).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByText('Encrypted backup downloaded.')).toBeTruthy());
+    // The passphrase is cleared after a successful export.
+    expect((screen.getByLabelText('Backup passphrase') as HTMLInputElement).value).toBe('');
+    vi.unstubAllGlobals();
+  });
+
+  it('selecting a .zip.enc upload reveals the restore passphrase input', async () => {
+    useAuthStore.setState({ user: adminUser } as never);
+    renderSection();
+    const file = new File(['fake-enc'], 'nommable-backup-123.zip.enc', {
+      type: 'application/octet-stream',
+    });
+    fireEvent.change(screen.getByLabelText('Backup archive (.zip)'), {
+      target: { files: [file] },
+    });
+    expect(screen.getByLabelText('Backup passphrase for restore')).toBeTruthy();
+    expect(
+      screen.getByText(/This is an encrypted backup — enter its passphrase to preview it/)
+    ).toBeTruthy();
+  });
+
+  it('a plain .zip upload shows no restore passphrase input', () => {
+    useAuthStore.setState({ user: adminUser } as never);
+    renderSection();
+    const file = new File(['fake-zip'], 'nommable-backup-123.zip', { type: 'application/zip' });
+    fireEvent.change(screen.getByLabelText('Backup archive (.zip)'), {
+      target: { files: [file] },
+    });
+    expect(screen.queryByLabelText('Backup passphrase for restore')).toBeNull();
+  });
+
+  it('previewing an encrypted upload sends the passphrase with the archive', async () => {
+    useAuthStore.setState({ user: adminUser } as never);
+    mockPreviewRestore.mockResolvedValue({ data: validPreview });
+    renderSection();
+    const file = new File(['fake-enc'], 'backup.zip.enc', {
+      type: 'application/octet-stream',
+    });
+    fireEvent.change(screen.getByLabelText('Backup archive (.zip)'), {
+      target: { files: [file] },
+    });
+    fireEvent.change(screen.getByLabelText('Backup passphrase for restore'), {
+      target: { value: 'restore-pw' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview restore' }));
+    await waitFor(() => expect(mockPreviewRestore).toHaveBeenCalledTimes(1));
+    const formData = mockPreviewRestore.mock.calls[0][0] as FormData;
+    expect(formData.get('archive')).toBeTruthy();
+    expect(formData.get('passphrase')).toBe('restore-pw');
   });
 
   it('restore preview → confirm flow applies the restore', async () => {
@@ -303,7 +402,7 @@ describe('BackupRestoreSection (issue #71)', () => {
     await waitFor(() => expect(screen.getByText('safety-1.zip')).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
     await waitFor(() =>
-      expect(mockPreviewServerRestore).toHaveBeenCalledWith('safety-1.zip')
+      expect(mockPreviewServerRestore).toHaveBeenCalledWith('safety-1.zip', undefined)
     );
     expect(screen.getByText('Backup preview')).toBeTruthy();
     const restoreButton = screen.getByRole('button', { name: 'Restore backup' });

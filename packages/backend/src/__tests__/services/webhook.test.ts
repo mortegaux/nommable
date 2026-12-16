@@ -154,6 +154,38 @@ describe('WebhookService (#80)', () => {
     expect(deliveries![0].attempts).toBe(1);
   });
 
+  it('does not persist the event payload in delivery history (M-5)', async () => {
+    const user = await createTestUser();
+    const { webhook } = await WebhookService.createWebhook(user.id, {
+      name: 'Retention hook',
+      url: 'https://n8n.example.com/hook',
+      events: ['recipe.created'],
+    });
+
+    const postSpy = jest.spyOn(axios, 'post').mockResolvedValue({
+      status: 200,
+      data: 'ok',
+      headers: {},
+    } as Awaited<ReturnType<typeof axios.post>>);
+
+    await WebhookService.emit(user.id, 'recipe.created', { id: 'r1', title: 'Secret Taco' }, [0]);
+
+    // Outbound delivery still carries the full payload to the receiver...
+    const rawBody = postSpy.mock.calls[0][1] as string;
+    expect(rawBody).toContain('Secret Taco');
+
+    // ...but nothing is retained: the recorded delivery has no payload,
+    // and the column is gone from the schema entirely (data-at-rest fix).
+    const deliveries = await WebhookService.listDeliveries(user.id, webhook.id);
+    expect(deliveries).toHaveLength(1);
+    expect(deliveries![0]).not.toHaveProperty('payload');
+
+    const columns = (await AppDataSource.query(
+      `PRAGMA table_info("webhook_deliveries")`
+    )) as Array<{ name: string }>;
+    expect(columns.map((c) => c.name)).not.toContain('payload');
+  });
+
   it('blocks a delivery redirect to an internal address (issue #124)', async () => {
     const user = await createTestUser();
     await WebhookService.createWebhook(user.id, {

@@ -3,7 +3,7 @@ import { settingsApi } from '@/services/api';
 import { useAuthStore } from '@/store/auth.store';
 import type { BackupPreview, EntityCounts, ServerBackupEntry } from '@nommable/shared';
 import { Callout } from '@/components/Callout';
-import { Download, Upload, Database, AlertTriangle, CheckCircle2, RefreshCw, History } from 'lucide-react';
+import { Download, Upload, Database, AlertTriangle, CheckCircle2, RefreshCw, History, Lock } from 'lucide-react';
 
 /**
  * Backup & Restore section (issue #71, server list in #74) — the UI for the
@@ -36,16 +36,21 @@ const COUNT_LABELS: Array<[keyof EntityCounts, string]> = [
   ['batchPlans', 'Batch plans'],
 ];
 
-function filenameFromDisposition(header: string | undefined): string {
+function filenameFromDisposition(header: string | undefined, fallbackExt = '.zip'): string {
   const match = header?.match(/filename="([^"]+)"/);
   if (match?.[1]) return match[1];
-  return `nommable-backup-${new Date().toISOString().replace(/[:.]/g, '-')}.zip`;
+  return `nommable-backup-${new Date().toISOString().replace(/[:.]/g, '-')}${fallbackExt}`;
 }
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** Encrypted backups use the .zip.enc extension (the server also detects them by content). */
+function isEncryptedFileName(name: string): boolean {
+  return name.toLowerCase().endsWith('.zip.enc') || name.toLowerCase().endsWith('.enc');
 }
 
 export function BackupRestoreSection() {
@@ -58,6 +63,8 @@ export function BackupRestoreSection() {
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
   const [exportSuccess, setExportSuccess] = useState('');
+  const [encryptExport, setEncryptExport] = useState(false);
+  const [exportPassphrase, setExportPassphrase] = useState('');
 
   const [serverBackups, setServerBackups] = useState<ServerBackupEntry[]>([]);
   const [listLoading, setListLoading] = useState(true);
@@ -66,6 +73,7 @@ export function BackupRestoreSection() {
   const [downloadError, setDownloadError] = useState('');
 
   const [restoreFile, setRestoreFile] = useState<File | null>(null);
+  const [restorePassphrase, setRestorePassphrase] = useState('');
   const [preview, setPreview] = useState<BackupPreview | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [previewError, setPreviewError] = useState('');
@@ -112,20 +120,33 @@ export function BackupRestoreSection() {
   const handleExport = async () => {
     setExportError('');
     setExportSuccess('');
+    if (encryptExport && !exportPassphrase) {
+      setExportError('Enter a passphrase to encrypt the backup, or turn encryption off.');
+      return;
+    }
     setExporting(true);
     try {
-      const res = await settingsApi.exportBackup();
+      const res = encryptExport
+        ? await settingsApi.exportBackupEncrypted(exportPassphrase)
+        : await settingsApi.exportBackup();
       const blob = res.data as unknown as Blob;
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = filenameFromDisposition(res.headers?.['content-disposition']);
+      const fallbackName = encryptExport ? '.zip.enc' : '.zip';
+      link.download = filenameFromDisposition(
+        res.headers?.['content-disposition'],
+        fallbackName
+      );
       document.body.appendChild(link);
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-      setExportSuccess('Backup downloaded.');
+      setExportSuccess(
+        encryptExport ? 'Encrypted backup downloaded.' : 'Backup downloaded.'
+      );
       setLastBackupAt(new Date().toISOString());
+      if (encryptExport) setExportPassphrase('');
     } catch (err: unknown) {
       const message =
         (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
@@ -164,7 +185,7 @@ export function BackupRestoreSection() {
   };
 
   /** Preview a restore from a server-side backup — same preview → confirm flow as uploads. */
-  const handlePreviewServerBackup = async (name: string) => {
+  const handlePreviewServerBackup = async (name: string, passphrase?: string) => {
     setPreviewError('');
     setPreview(null);
     setConfirmChecked(false);
@@ -172,7 +193,7 @@ export function BackupRestoreSection() {
     setRestoreDone(false);
     setPreviewing(true);
     try {
-      const res = await settingsApi.previewServerRestore(name);
+      const res = await settingsApi.previewServerRestore(name, passphrase || undefined);
       setPreview(res.data);
     } catch (err: unknown) {
       const message =
@@ -186,6 +207,7 @@ export function BackupRestoreSection() {
 
   const handleSelectFile = (file: File | null) => {
     setRestoreFile(file);
+    setRestorePassphrase('');
     setPreview(null);
     setPreviewError('');
     setConfirmChecked(false);
@@ -201,12 +223,15 @@ export function BackupRestoreSection() {
     try {
       const formData = new FormData();
       formData.append('archive', restoreFile);
+      if (isEncryptedFileName(restoreFile.name) && restorePassphrase) {
+        formData.append('passphrase', restorePassphrase);
+      }
       const res = await settingsApi.previewRestore(formData);
       setPreview(res.data);
     } catch (err: unknown) {
       const message =
         (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
-        'Failed to preview backup. Is it a valid Nommable backup (.zip)?';
+        'Failed to preview backup. Is it a valid Nommable backup (.zip / .zip.enc)?';
       setPreviewError(message);
     } finally {
       setPreviewing(false);
@@ -260,15 +285,48 @@ export function BackupRestoreSection() {
 
       {/* Export */}
       <div className="mb-5">
-        <button
-          type="button"
-          onClick={handleExport}
-          disabled={exporting}
-          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium bg-primary text-primary-foreground rounded-xl hover:bg-primary/90 transition-colors disabled:opacity-50"
-        >
-          <Download className="w-4 h-4" />
-          {exporting ? 'Exporting' : 'Download backup'}
-        </button>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExport}
+            disabled={exporting}
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium bg-primary text-primary-foreground rounded-xl hover:bg-primary/90 transition-colors disabled:opacity-50 shrink-0"
+          >
+            <Download className="w-4 h-4" />
+            {exporting ? 'Exporting' : 'Download backup'}
+          </button>
+          <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
+            <input
+              type="checkbox"
+              checked={encryptExport}
+              onChange={(e) => setEncryptExport(e.target.checked)}
+            />
+            <Lock className="w-3.5 h-3.5 text-muted-foreground" />
+            Encrypt with a passphrase
+          </label>
+        </div>
+        {encryptExport && (
+          <div className="mt-3">
+            <input
+              type="password"
+              value={exportPassphrase}
+              onChange={(e) => setExportPassphrase(e.target.value)}
+              placeholder="Backup passphrase"
+              aria-label="Backup passphrase"
+              autoComplete="new-password"
+              className="w-full sm:w-80 px-3 py-2 text-xs border border-input bg-background text-foreground rounded-xl"
+            />
+            <p className="mt-2 text-xs text-muted-foreground flex items-start gap-1.5">
+              <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
+              <span>
+                The backup is encrypted with AES-256-GCM using a key derived
+                from this passphrase. <strong>There is no recovery</strong> — if
+                the passphrase is lost, the backup cannot be restored. Store it
+                somewhere safe, separate from the backup file.
+              </span>
+            </p>
+          </div>
+        )}
         {exportError && (
           <div className="mt-3">
             <Callout tone="error" role="alert">
@@ -386,15 +444,15 @@ export function BackupRestoreSection() {
           Restore from an uploaded backup
         </h4>
         <p className="text-xs text-muted-foreground mb-3">
-          Upload a backup archive (.zip). Nothing is changed until you preview it and
-          explicitly confirm the restore.
+          Upload a backup archive (.zip, or .zip.enc for an encrypted backup).
+          Nothing is changed until you preview it and explicitly confirm the restore.
         </p>
 
         <div className="flex flex-col sm:flex-row gap-2">
           <input
             ref={fileInputRef}
             type="file"
-            accept=".zip"
+            accept=".zip,.zip.enc"
             aria-label="Backup archive (.zip)"
             onChange={(e) => handleSelectFile(e.target.files?.[0] ?? null)}
             className="text-xs text-foreground file:mr-3 file:px-3 file:py-2 file:text-xs file:font-medium file:bg-muted file:text-foreground file:rounded-lg file:border file:border-input hover:file:bg-muted/80"
@@ -408,6 +466,23 @@ export function BackupRestoreSection() {
             {previewing ? 'Previewing' : 'Preview restore'}
           </button>
         </div>
+
+        {restoreFile && isEncryptedFileName(restoreFile.name) && (
+          <div className="mt-3">
+            <input
+              type="password"
+              value={restorePassphrase}
+              onChange={(e) => setRestorePassphrase(e.target.value)}
+              placeholder="Backup passphrase"
+              aria-label="Backup passphrase for restore"
+              autoComplete="off"
+              className="w-full sm:w-80 px-3 py-2 text-xs border border-input bg-background text-foreground rounded-xl"
+            />
+            <p className="mt-1 text-xs text-muted-foreground">
+              This is an encrypted backup — enter its passphrase to preview it.
+            </p>
+          </div>
+        )}
 
         {previewError && (
           <div className="mt-3">

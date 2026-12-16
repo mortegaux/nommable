@@ -90,7 +90,7 @@ at `/setup` to create the admin account.
 
 | Variable | Purpose | Generate |
 |---|---|---|
-| `BETTER_AUTH_SECRET` | Session signing secret (min 32 chars). `JWT_SECRET` is accepted as a legacy alias if `BETTER_AUTH_SECRET` is unset. | `openssl rand -hex 32` |
+| `BETTER_AUTH_SECRET` | Session signing secret (min 32 chars). `JWT_SECRET` is accepted as a legacy alias if `BETTER_AUTH_SECRET` is unset. If it is left unset, the server refuses to bind any host other than localhost (the repo's dev default is public knowledge). | `openssl rand -hex 32` |
 | `ENCRYPTION_KEY` | Encrypts stored AI keys / SMTP passwords (exactly 64 hex chars) | `openssl rand -hex 32` |
 
 Optional but recommended:
@@ -101,7 +101,7 @@ Optional but recommended:
 | `ADMIN_USERNAME` | `admin` | Only used with `SEED_ADMIN_ON_BOOT=true` (below) |
 | `ADMIN_PASSWORD` | _(empty)_ | Only used with `SEED_ADMIN_ON_BOOT=true` (below) |
 | `SEED_ADMIN_ON_BOOT` | _(unset)_ | Set to `true` to seed the admin account from `ADMIN_USERNAME` / `ADMIN_PASSWORD` on boot. When unset (the default), the admin account is created through the first-run onboarding wizard, and `ADMIN_USERNAME` / `ADMIN_PASSWORD` are ignored. |
-| `CORS_ORIGIN` | `http://localhost:8992` | Allowed origin for the frontend — set to your public URL in production |
+| `CORS_ORIGIN` | `http://localhost:8992` | Allowed origin for the frontend — set to your public URL in production. Invitation emails also build their links from this value, so it must be the URL users actually visit. |
 | `DB_PATH` | `/data/nommable.db` in Docker, `./nommable.db` locally | SQLite database file path |
 | `SMTP_*` | _(unset)_ | Email for invitations (also configurable in Admin Settings). SMTP TLS certificates are always verified; set `SMTP_ALLOW_SELF_SIGNED=true` only for a self-signed cert on a trusted LAN mail server. |
 | `FEEDBACK_FORWARD_URL` | _(unset)_ | Optional receiver for anonymized feedback forwarding. Only used when an admin enables "Share anonymous feedback with Nommable developers" (default OFF). Payload: feedback text/category, app version, route, viewport, user-agent — no PII or instance identifiers. |
@@ -140,14 +140,23 @@ backup.** The download is a single `.zip` containing:
 - `database.db` — a consistent snapshot taken with better-sqlite3's `.backup()` (never a raw copy of the live file)
 - `uploads/` — the full uploads tree
 
+Tick **Encrypt with a passphrase** to download an encrypted archive
+(`.zip.enc`) instead. It is sealed with AES-256-GCM using a key derived
+from the passphrase (scrypt, random per-archive salt + IV, authenticated
+tag). **There is no recovery** — if the passphrase is lost, the backup
+cannot be restored, so store it somewhere safe, separate from the backup
+file.
+
 **Restore:** **Settings → Data Management → Backup & Restore → Choose backup
 file → Upload & preview**, then confirm. The preview validates the backup
 before anything is touched (manifest version/shape, schema compatibility,
-manifest counts vs. the backup database, zip-slip defenses). On confirm the
-server writes a safety backup of the current data to
-`/data/backups/safety-<timestamp>.zip`, swaps in the restored database +
-uploads, and restarts. The System tab shows the last backup and last restore
-times.
+manifest counts vs. the backup database, zip-slip defenses). For an
+encrypted `.zip.enc` archive the preview asks for its passphrase (the
+archive is decrypted to a temp file first; the passphrase is never
+logged). On confirm the server writes a safety backup of the current data
+to `/data/backups/safety-<timestamp>.zip`, swaps in the restored database
++ uploads, and restarts. The System tab shows the last backup and last
+restore times.
 
 Notes:
 
@@ -156,6 +165,10 @@ Notes:
   same or a newer app version than the backup came from.
 - Keep backup `.zip` files somewhere safe, outside the container. They
   contain your full database, including encrypted AI provider keys.
+- Automatic safety backups (written before a restore) are always
+  unencrypted `.zip` files on the server — they are a crash-safety net,
+  not an offsite backup. Export encrypted archives if you want backups
+  that are safe on untrusted storage.
 
 **Manual fallback (container stopped only):** if the app cannot run at all,
 stop the container first, then copy `/data/nommable.db` and `/data/uploads`
@@ -207,7 +220,9 @@ rather than run mismatched code.
 **Restore fails / backup rejected**
 - Check that the backup is not from a newer app version than the one
   running (see Backup and Restore above), and that the file is a
-  complete `.zip` from a Nommable backup download.
+  complete `.zip` (or `.zip.enc`) from a Nommable backup download.
+- For an encrypted archive: the passphrase must match the one used at
+  export time — there is no recovery path for a lost passphrase.
 
 **Port already in use**
 - Change `HOST_PORT` in the stack environment variables (e.g. `8993`).
