@@ -26,6 +26,13 @@ import {
   Settings,
 } from 'lucide-react';
 
+/** API error message extraction for `unknown` catch variables (axios errors). */
+function apiErrorMessage(err: unknown, fallback: string): string {
+  return (
+    (err as { response?: { data?: { error?: string } } })?.response?.data?.error || fallback
+  );
+}
+
 export function UserManagement() {
   const currentUser = useAuthStore((state) => state.user);
   const confirm = useConfirmStore((s) => s.confirm);
@@ -114,8 +121,8 @@ export function UserManagement() {
         setSharedRecipes(generalRes.data.sharedRecipes !== false);
         setShowRecipeAuthor(generalRes.data.showRecipeAuthor !== false);
       }
-    } catch (err: any) {
-      showToast('error', err.response?.data?.error || 'Failed to load user management data');
+    } catch (err: unknown) {
+      showToast('error', apiErrorMessage(err, 'Failed to load user management data'));
     } finally {
       setLoading(false);
     }
@@ -134,8 +141,8 @@ export function UserManagement() {
           ? 'Shared Recipe Catalog enabled: all users now share the same recipe database.'
           : 'Per-User Recipes enabled: each user now only sees their own recipes.'
       );
-    } catch (err: any) {
-      showToast('error', err.response?.data?.error || 'Failed to update recipe sharing mode');
+    } catch (err: unknown) {
+      showToast('error', apiErrorMessage(err, 'Failed to update recipe sharing mode'));
     } finally {
       setTogglingSharedRecipes(false);
     }
@@ -153,8 +160,8 @@ export function UserManagement() {
           ? 'Recipe creator attribution enabled: recipes now display who added or created them.'
           : 'Recipe creator attribution hidden: recipes will no longer display author names.'
       );
-    } catch (err: any) {
-      showToast('error', err.response?.data?.error || 'Failed to update recipe author display');
+    } catch (err: unknown) {
+      showToast('error', apiErrorMessage(err, 'Failed to update recipe author display'));
     } finally {
       setTogglingSharedRecipes(false);
     }
@@ -217,8 +224,8 @@ export function UserManagement() {
       setInviteEmail('');
       setInviteRole('user');
       loadData();
-    } catch (err: any) {
-      showToast('error', err.response?.data?.error || 'Failed to send invitation');
+    } catch (err: unknown) {
+      showToast('error', apiErrorMessage(err, 'Failed to send invitation'));
     } finally {
       setSendingInvite(false);
     }
@@ -229,8 +236,8 @@ export function UserManagement() {
       const res = await invitationApi.resend(invitation.id);
       showToast('success', res.data.emailStatus || 'Invitation refreshed successfully');
       loadData();
-    } catch (err: any) {
-      showToast('error', err.response?.data?.error || 'Failed to resend invitation');
+    } catch (err: unknown) {
+      showToast('error', apiErrorMessage(err, 'Failed to resend invitation'));
     }
   };
 
@@ -239,8 +246,8 @@ export function UserManagement() {
       await invitationApi.revoke(invitationId);
       showToast('success', 'Invitation revoked');
       loadData();
-    } catch (err: any) {
-      showToast('error', err.response?.data?.error || 'Failed to revoke invitation');
+    } catch (err: unknown) {
+      showToast('error', apiErrorMessage(err, 'Failed to revoke invitation'));
     }
   };
 
@@ -269,8 +276,8 @@ export function UserManagement() {
       setUsernameSuggestions([]);
       setCreateRole('user' as UserRole);
       loadData();
-    } catch (err: any) {
-      showToast('error', err.response?.data?.error || 'Failed to create user');
+    } catch (err: unknown) {
+      showToast('error', apiErrorMessage(err, 'Failed to create user'));
     } finally {
       setCreatingUser(false);
     }
@@ -297,8 +304,8 @@ export function UserManagement() {
       await userApi.updateRole(targetUser.id, newRole);
       showToast('success', `Role for ${targetUser.username} updated to ${newRole}`);
       loadData();
-    } catch (err: any) {
-      showToast('error', err.response?.data?.error || 'Failed to update user role');
+    } catch (err: unknown) {
+      showToast('error', apiErrorMessage(err, 'Failed to update user role'));
     }
   };
 
@@ -310,8 +317,8 @@ export function UserManagement() {
       showToast('success', `User ${deleteTargetUser.username} deleted`);
       setDeleteTargetUser(null);
       loadData();
-    } catch (err: any) {
-      showToast('error', err.response?.data?.error || 'Failed to delete user');
+    } catch (err: unknown) {
+      showToast('error', apiErrorMessage(err, 'Failed to delete user'));
     }
   };
 
@@ -328,8 +335,8 @@ export function UserManagement() {
       setRevealedResetPassword(res.data.temporaryPassword ?? null);
       setCustomResetPassword('');
       showToast('success', 'Password reset successfully');
-    } catch (err: any) {
-      showToast('error', err.response?.data?.error || 'Failed to reset password');
+    } catch (err: unknown) {
+      showToast('error', apiErrorMessage(err, 'Failed to reset password'));
     } finally {
       setResettingPassword(false);
     }
@@ -546,7 +553,9 @@ export function UserManagement() {
               <select
                 id="role-filter"
                 value={roleFilter}
-                onChange={(e) => setRoleFilter(e.target.value as any)}
+                onChange={(e) =>
+                  setRoleFilter(e.target.value as 'all' | 'admin' | 'user')
+                }
                 className="text-xs rounded-xl border border-input bg-background px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
               >
                 <option value="all">All roles</option>
@@ -947,8 +956,8 @@ export function UserManagement() {
                                 try {
                                   const res = await invitationApi.resend(createdInviteResult.id);
                                   setCreatedInviteResult(res.data);
-                                } catch (err: any) {
-                                  showToast('error', err.response?.data?.error || 'Failed to resend invitation');
+                                } catch (err: unknown) {
+                                  showToast('error', apiErrorMessage(err, 'Failed to resend invitation'));
                                 }
                               }}
                               className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
@@ -1030,7 +1039,9 @@ export function UserManagement() {
                   <select
                     id="invite-role"
                     value={inviteRole}
-                    onChange={(e) => setInviteRole(e.target.value as any)}
+                    onChange={(e) =>
+                      setInviteRole(e.target.value as 'admin' | 'user')
+                    }
                     className="w-full text-xs px-3 py-2 rounded-xl border border-input bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                   >
                     <option value="user">Member (Standard recipe & planning access)</option>
@@ -1245,7 +1256,7 @@ export function UserManagement() {
                   <select
                     id="create-role"
                     value={createRole}
-                    onChange={(e) => setCreateRole(e.target.value as any)}
+                    onChange={(e) => setCreateRole(e.target.value as UserRole)}
                     className="w-full text-xs px-3 py-2 rounded-xl border border-input bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                   >
                     <option value="user">Member</option>

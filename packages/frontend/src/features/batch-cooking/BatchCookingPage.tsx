@@ -120,8 +120,9 @@ export default function BatchCookingPage() {
   };
 
   const handleChecklistToggle = async (plan: BatchCookingPlan, taskIndex: number) => {
+    if (!plan.prepChecklist) return;
     try {
-      const updatedChecklist = plan.prepChecklist?.map((item, index) =>
+      const updatedChecklist = plan.prepChecklist.map((item, index) =>
         index === taskIndex ? { ...item, completed: !item.completed } : item
       );
 

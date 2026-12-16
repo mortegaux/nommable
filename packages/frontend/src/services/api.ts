@@ -49,7 +49,49 @@ import type {
   CreateRecipeShareDto,
   CreateRecipeShareResponse,
   PublicRecipeView,
+  MealPlanRecipeCreateDto,
+  MealPlanGenerateRequest,
+  ReplaceMealRequest,
+  MealPlanCommitRequest,
+  MealSuggestion,
+  MealPlanTemplateCreateDto,
+  PantryItemCreateDto,
+  UpdateUserPreferencesDto,
 } from '@nommable/shared';
+
+/**
+ * Batch-cooking payload shapes. The backend validates these with Zod
+ * (createBatchPlanSchema / updateChecklistSchema in batch-cooking.routes.ts)
+ * but no shared type exists yet, so they are declared here to match.
+ */
+export interface BatchCookingChecklistItem {
+  task: string;
+  completed: boolean;
+  order: number;
+}
+
+export interface BatchCookingPlanCreate {
+  recipeId: string;
+  name: string;
+  description?: string;
+  cookingDate: string;
+  batches: number;
+  servingsPerBatch: number;
+  storageMethod?: 'refrigerate' | 'freeze' | 'pantry';
+  storageDuration?: number;
+  reheatingInstructions?: string;
+  prepNotes?: string;
+}
+
+export type BatchCookingPlanUpdate = Omit<BatchCookingPlanCreate, 'recipeId'>;
+
+/**
+ * Commit payload: the shared MealPlanCommitRequest plus the preview data
+ * the client echoes back (the backend reads `mealSuggestions` off the body).
+ */
+export interface MealPlanCommitWithPreview extends MealPlanCommitRequest {
+  mealSuggestions?: MealSuggestion[];
+}
 
 const DEFAULT_TIMEOUT = 30_000;
 const AI_TIMEOUT = 120_000;
@@ -158,7 +200,7 @@ export const authApi = {
 // Recipe API
 export const recipeApi = {
   getAll: async (params?: RecipeSearchQuery): Promise<PaginatedResponse<Recipe>> => {
-    const queryParams: Record<string, any> = { ...params };
+    const queryParams: Record<string, unknown> = { ...params };
     if (params?.categories) {
       queryParams.categories = params.categories.join(',');
     }
@@ -284,7 +326,8 @@ export const mealPlanApi = {
   delete: (id: string) => api.delete(`/meal-plans/${id}`),
   bulkDelete: (ids: string[]) => api.post<{ deletedCount: number; message: string }>('/meal-plans/bulk-delete', { ids }),
   generateWithAI: (data: AIMealPlanRequest) => api.post('/meal-plans/generate', data, { timeout: AI_TIMEOUT }),
-  addMeal: (id: string, meal: any) => api.post(`/meal-plans/${id}/meals`, meal),
+  addMeal: (id: string, meal: MealPlanRecipeCreateDto) =>
+    api.post(`/meal-plans/${id}/meals`, meal),
   removeMeal: (id: string, mealId: string) => api.delete(`/meal-plans/${id}/meals/${mealId}`),
   exportToCalendar: async (id: string) => {
     const token = localStorage.getItem('token');
@@ -309,9 +352,12 @@ export const mealPlanApi = {
     document.body.removeChild(a);
   },
   // Intelligent meal plan generation
-  generatePreview: (data: any) => api.post('/meal-plans/preview', data),
-  replaceMeal: (data: any) => api.post('/meal-plans/preview/replace-meal', data),
-  commitPreview: (data: any) => api.post('/meal-plans/commit', data),
+  generatePreview: (data: MealPlanGenerateRequest) =>
+    api.post('/meal-plans/preview', data),
+  replaceMeal: (data: ReplaceMealRequest) =>
+    api.post('/meal-plans/preview/replace-meal', data),
+  commitPreview: (data: MealPlanCommitWithPreview) =>
+    api.post('/meal-plans/commit', data),
   // Shopping list integration
   getMissingIngredients: (id: string) => api.get(`/meal-plans/${id}/missing-ingredients`),
   addToShoppingList: (
@@ -324,7 +370,8 @@ export const mealPlanApi = {
 export const mealPlanTemplateApi = {
   getAll: () => api.get('/meal-plan-templates'),
   getById: (id: string) => api.get(`/meal-plan-templates/${id}`),
-  create: (data: any) => api.post('/meal-plan-templates', data),
+  create: (data: MealPlanTemplateCreateDto) =>
+    api.post('/meal-plan-templates', data),
   createFromMealPlan: (data: { mealPlanId: string; name: string; description?: string; tags?: string[] }) =>
     api.post('/meal-plan-templates/from-meal-plan', data),
   delete: (id: string) => api.delete(`/meal-plan-templates/${id}`),
@@ -474,8 +521,9 @@ export const settingsApi = {
 export const pantryApi = {
   getAll: () => api.get('/pantry'),
   getById: (id: string) => api.get(`/pantry/${id}`),
-  create: (data: any) => api.post('/pantry', data),
-  update: (id: string, data: any) => api.put(`/pantry/${id}`, data),
+  create: (data: PantryItemCreateDto) => api.post('/pantry', data),
+  update: (id: string, data: Partial<PantryItemCreateDto>) =>
+    api.put(`/pantry/${id}`, data),
   delete: (id: string) => api.delete(`/pantry/${id}`),
   getExpiring: (days?: number) => api.get(`/pantry/expiring${days ? `?days=${days}` : ''}`),
   getLowStock: () => api.get('/pantry/low-stock'),
@@ -508,7 +556,8 @@ export const analyticsApi = {
 // Preferences API
 export const preferencesApi = {
   getPreferences: () => api.get('/preferences'),
-  updatePreferences: (data: any) => api.put('/preferences', data),
+  updatePreferences: (data: UpdateUserPreferencesDto) =>
+    api.put('/preferences', data),
   deletePreferences: () => api.delete('/preferences'),
   checkCompatibility: (data: { recipeTags: string[]; recipeIngredients: string[] }) =>
     api.post('/preferences/check-compatibility', data),
@@ -518,11 +567,13 @@ export const preferencesApi = {
 export const batchCookingApi = {
   getAll: () => api.get('/batch-cooking'),
   getById: (id: string) => api.get(`/batch-cooking/${id}`),
-  create: (data: any) => api.post('/batch-cooking', data),
-  update: (id: string, data: any) => api.put(`/batch-cooking/${id}`, data),
+  create: (data: BatchCookingPlanCreate) => api.post('/batch-cooking', data),
+  update: (id: string, data: BatchCookingPlanUpdate) =>
+    api.put(`/batch-cooking/${id}`, data),
   delete: (id: string) => api.delete(`/batch-cooking/${id}`),
   updateStatus: (id: string, status: string) => api.patch(`/batch-cooking/${id}/status`, { status }),
-  updateChecklist: (id: string, checklist: any) => api.patch(`/batch-cooking/${id}/checklist`, { checklist }),
+  updateChecklist: (id: string, checklist: BatchCookingChecklistItem[]) =>
+    api.patch(`/batch-cooking/${id}/checklist`, { checklist }),
   getSuggestions: () => api.get('/batch-cooking/suggestions'),
   createShoppingList: (id: string) => api.post(`/batch-cooking/${id}/shopping-list`),
   getAnalytics: () => api.get('/batch-cooking/analytics'),

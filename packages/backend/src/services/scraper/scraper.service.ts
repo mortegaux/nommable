@@ -2,7 +2,8 @@ import * as cheerio from 'cheerio';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import * as path from 'path';
-import { RecipeCreateDto } from '@nommable/shared';
+import axios from 'axios';
+import { IngredientCreateDto, NutritionInfo, RecipeCreateDto } from '@nommable/shared';
 import {
   assertSafeScrapeUrl,
   fetchWithGuardedRedirects,
@@ -10,6 +11,35 @@ import {
 } from '../../utils/ssrf-guard';
 
 const execFileAsync = promisify(execFile);
+
+/** Error message that works for any thrown value (catch variables are `unknown`). */
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/**
+ * A cheerio selection over document elements — the type `$.next()`,
+ * `$.children()` and `$.find()` return. Cheerio does not re-export the
+ * underlying domhandler `Element` type, so it is derived here from the
+ * API's call signature instead.
+ */
+type ElementSelection = ReturnType<cheerio.CheerioAPI>;
+
+/** Ingredient fields produced by the parsers; callers add `order`. */
+type ParsedIngredient = Omit<IngredientCreateDto, 'order'>;
+
+/** A JSON-LD node parsed from untrusted page content — structure unknown ahead of time. */
+type JsonLdNode = Record<string, unknown>;
+
+/** WordPress REST API post object — only the fields this scraper reads. */
+interface WpPost {
+  content?: { rendered?: string };
+  title?: { rendered?: string };
+  excerpt?: { rendered?: string };
+  yoast_head_json?: { schema?: unknown };
+  jetpack_featured_media_url?: string;
+  featured_media_src_url?: string;
+}
 
 export class ScraperService {
   async scrapeRecipe(url: string): Promise<Partial<RecipeCreateDto>> {
@@ -59,9 +89,9 @@ export class ScraperService {
         };
       }
       return manual;
-    } catch (directError: any) {
+    } catch (directError) {
       console.warn(
-        `Direct scraper fetch failed (${directError.message}), attempting bypass fallbacks...`
+        `Direct scraper fetch failed (${errorMessage(directError)}), attempting bypass fallbacks...`
       );
 
       // 3. Fallback for WordPress / Cloudflare-protected blogs (WP REST API)
@@ -70,8 +100,8 @@ export class ScraperService {
         if (wpResult) {
           return wpResult;
         }
-      } catch (wpError: any) {
-        console.warn('WordPress REST API fallback failed:', wpError.message);
+      } catch (wpError) {
+        console.warn('WordPress REST API fallback failed:', errorMessage(wpError));
       }
 
       // 4. Fallback to Wayback Machine archive capture
@@ -80,17 +110,17 @@ export class ScraperService {
         if (archiveResult) {
           return archiveResult;
         }
-      } catch (archiveError: any) {
-        console.warn('Wayback Machine archive fallback failed:', archiveError.message);
+      } catch (archiveError) {
+        console.warn('Wayback Machine archive fallback failed:', errorMessage(archiveError));
       }
 
       // If all scrapers failed, throw clear error
-      if (directError.response?.status === 403) {
+      if (axios.isAxiosError(directError) && directError.response?.status === 403) {
         throw new Error(
           'This recipe website is protected by Cloudflare bot verification and cannot be reached directly. Please copy the ingredients and steps or use the AI recipe extractor.'
         );
       }
-      throw new Error(`Failed to scrape recipe: ${directError.message}`);
+      throw new Error(`Failed to scrape recipe: ${errorMessage(directError)}`);
     }
   }
 
@@ -100,7 +130,7 @@ export class ScraperService {
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
     ];
 
-    let lastError: any = null;
+    let lastError: unknown = null;
 
     for (const ua of userAgents) {
       try {
@@ -119,13 +149,16 @@ export class ScraperService {
         if (response.data && typeof response.data === 'string') {
           return response.data;
         }
-      } catch (err: any) {
+      } catch (err) {
         lastError = err;
         // If 403 or blocked, try next User-Agent
       }
     }
 
-    throw lastError || new Error('Failed to fetch recipe HTML');
+    if (lastError) {
+      throw lastError;
+    }
+    throw new Error('Failed to fetch recipe HTML');
   }
 
   private async scrapWithPython(url: string): Promise<Partial<RecipeCreateDto> | null> {
@@ -166,7 +199,7 @@ export class ScraperService {
     }
   }
 
-  private transformPythonIngredients(ingredients: string[]): any[] {
+  private transformPythonIngredients(ingredients: string[]): IngredientCreateDto[] {
     return ingredients.map((ing, index) => {
       const parsed = this.parseIngredientString(ing);
       return { ...parsed, order: index };
@@ -219,7 +252,7 @@ export class ScraperService {
     }
   }
 
-  private parseWpPost(post: any, sourceUrl: string): Partial<RecipeCreateDto> | null {
+  private parseWpPost(post: WpPost, sourceUrl: string): Partial<RecipeCreateDto> | null {
     if (!post || !post.content || !post.content.rendered) return null;
 
     // Check embedded yoast schema first
@@ -259,7 +292,7 @@ export class ScraperService {
       const prepTime = this.parseDuration($('.wprm-recipe-prep_time').first().text().trim());
       const cookTime = this.parseDuration($('.wprm-recipe-cook_time').first().text().trim());
 
-      const ingredients: any[] = [];
+      const ingredients: IngredientCreateDto[] = [];
       $('.wprm-recipe-ingredient').each((index, el) => {
         const amount = $(el).find('.wprm-recipe-ingredient-amount').text().trim();
         const unit = $(el).find('.wprm-recipe-ingredient-unit').text().trim();
@@ -272,7 +305,9 @@ export class ScraperService {
           .trim()
           .replace(/\s+/g, ' ');
 
-        const parsed = fullText ? this.parseIngredientString(fullText) : {};
+        const parsed: Partial<ParsedIngredient> = fullText
+          ? this.parseIngredientString(fullText)
+          : {};
         ingredients.push({
           order: index,
           name: name || parsed.name || fullText,
@@ -382,7 +417,7 @@ export class ScraperService {
     return null;
   }
 
-  private parseRecipeFromSchema(recipe: any): Partial<RecipeCreateDto> | null {
+  private parseRecipeFromSchema(recipe: JsonLdNode): Partial<RecipeCreateDto> | null {
     if (!recipe) return null;
     const instructions = this.parseInstructions(recipe.recipeInstructions);
     const ingredients = this.parseIngredients(recipe.recipeIngredient);
@@ -392,8 +427,14 @@ export class ScraperService {
     }
 
     return {
-      title: recipe.name ? this.cleanHtmlEntities(recipe.name) : 'Untitled Recipe',
-      description: recipe.description ? this.cleanHtmlEntities(recipe.description) : undefined,
+      title:
+        typeof recipe.name === 'string' && recipe.name
+          ? this.cleanHtmlEntities(recipe.name)
+          : 'Untitled Recipe',
+      description:
+        typeof recipe.description === 'string' && recipe.description
+          ? this.cleanHtmlEntities(recipe.description)
+          : undefined,
       servings: this.parseServings(recipe.recipeYield),
       prepTime: this.parseDuration(recipe.prepTime),
       cookTime: this.parseDuration(recipe.cookTime),
@@ -402,17 +443,22 @@ export class ScraperService {
       ingredients,
       categories: this.parseCategories(recipe.recipeCategory, recipe.recipeCuisine),
       tags: this.parseTags(recipe.keywords, recipe.suitableForDiet),
-      nutrition: recipe.nutrition
-        ? {
-            calories: this.parseCalories(recipe.nutrition.calories),
-            protein: this.parseNutrient(recipe.nutrition.proteinContent),
-            carbohydrates: this.parseNutrient(recipe.nutrition.carbohydrateContent),
-            fat: this.parseNutrient(recipe.nutrition.fatContent),
-            fiber: this.parseNutrient(recipe.nutrition.fiberContent),
-            sugar: this.parseNutrient(recipe.nutrition.sugarContent),
-            sodium: this.parseNutrient(recipe.nutrition.sodiumContent),
-          }
-        : undefined,
+      nutrition: this.parseSchemaNutrition(recipe.nutrition),
+    };
+  }
+
+  /** schema.org NutritionInformation → NutritionInfo (all fields optional). */
+  private parseSchemaNutrition(nutrition: unknown): NutritionInfo | undefined {
+    if (!nutrition || typeof nutrition !== 'object') return undefined;
+    const n = nutrition as Record<string, unknown>;
+    return {
+      calories: this.parseCalories(n.calories),
+      protein: this.parseNutrient(n.proteinContent),
+      carbohydrates: this.parseNutrient(n.carbohydrateContent),
+      fat: this.parseNutrient(n.fatContent),
+      fiber: this.parseNutrient(n.fiberContent),
+      sugar: this.parseNutrient(n.sugarContent),
+      sodium: this.parseNutrient(n.sodiumContent),
     };
   }
 
@@ -425,25 +471,19 @@ export class ScraperService {
         const recipe = this.findRecipeInJsonLd(data);
         if (recipe) {
           return {
-            title: recipe.name ? this.cleanHtmlEntities(recipe.name) : undefined,
-            description: recipe.description
-              ? this.cleanHtmlEntities(recipe.description)
-              : undefined,
+            title:
+              typeof recipe.name === 'string' && recipe.name
+                ? this.cleanHtmlEntities(recipe.name)
+                : undefined,
+            description:
+              typeof recipe.description === 'string' && recipe.description
+                ? this.cleanHtmlEntities(recipe.description)
+                : undefined,
             servings: this.parseServings(recipe.recipeYield),
             prepTime: this.parseDuration(recipe.prepTime),
             cookTime: this.parseDuration(recipe.cookTime),
             imageUrl: this.extractImage(recipe.image),
-            nutrition: recipe.nutrition
-              ? {
-                  calories: this.parseCalories(recipe.nutrition.calories),
-                  protein: this.parseNutrient(recipe.nutrition.proteinContent),
-                  carbohydrates: this.parseNutrient(recipe.nutrition.carbohydrateContent),
-                  fat: this.parseNutrient(recipe.nutrition.fatContent),
-                  fiber: this.parseNutrient(recipe.nutrition.fiberContent),
-                  sugar: this.parseNutrient(recipe.nutrition.sugarContent),
-                  sodium: this.parseNutrient(recipe.nutrition.sodiumContent),
-                }
-              : undefined,
+            nutrition: this.parseSchemaNutrition(recipe.nutrition),
           };
         }
       } catch {
@@ -453,21 +493,26 @@ export class ScraperService {
     return null;
   }
 
-  private findRecipeInJsonLd(data: any): any {
+  private findRecipeInJsonLd(data: unknown): JsonLdNode | null {
     if (!data) return null;
-    // Direct Recipe type
-    const types = Array.isArray(data['@type']) ? data['@type'] : [data['@type']];
-    if (types.includes('Recipe')) return data;
     // Array of items
     if (Array.isArray(data)) {
       for (const item of data) {
         const found = this.findRecipeInJsonLd(item);
         if (found) return found;
       }
+      return null;
     }
+    if (typeof data !== 'object') return null;
+    const node = data as JsonLdNode;
+    // Direct Recipe type
+    const rawType = node['@type'];
+    const types: unknown[] = Array.isArray(rawType) ? rawType : [rawType];
+    if (types.includes('Recipe')) return node;
     // @graph wrapper (WordPress/Yoast/WPRM pattern)
-    if (data['@graph'] && Array.isArray(data['@graph'])) {
-      for (const item of data['@graph']) {
+    const graph = node['@graph'];
+    if (Array.isArray(graph)) {
+      for (const item of graph) {
         const found = this.findRecipeInJsonLd(item);
         if (found) return found;
       }
@@ -544,11 +589,7 @@ export class ScraperService {
     return results;
   }
 
-  private extractListItems(
-    $: cheerio.CheerioAPI,
-    el: cheerio.Cheerio<any>,
-    results: string[]
-  ): void {
+  private extractListItems($: cheerio.CheerioAPI, el: ElementSelection, results: string[]): void {
     const tag = el.prop('tagName')?.toLowerCase() || '';
 
     if (tag === 'ul' || tag === 'ol') {
@@ -587,7 +628,7 @@ export class ScraperService {
     }
   }
 
-  private parseServings(yield_: any): number | undefined {
+  private parseServings(yield_: unknown): number | undefined {
     if (!yield_) return undefined;
     const str = String(yield_);
     const match = str.match(/\d+/);
@@ -595,8 +636,8 @@ export class ScraperService {
     return servings && servings > 0 && servings <= 100 ? servings : undefined;
   }
 
-  private parseDuration(duration: string): number | undefined {
-    if (!duration) return undefined;
+  private parseDuration(duration: unknown): number | undefined {
+    if (typeof duration !== 'string' || !duration) return undefined;
     const isoMatch = duration.match(/PT(?:(\d+)H)?(?:(\d+)M)?/);
     if (isoMatch && (isoMatch[1] || isoMatch[2])) {
       const hours = parseInt(isoMatch[1] || '0', 10);
@@ -611,21 +652,22 @@ export class ScraperService {
     return total > 0 ? total : undefined;
   }
 
-  private extractImage(image: any): string | undefined {
+  private extractImage(image: unknown): string | undefined {
     if (!image) return undefined;
     if (typeof image === 'string') return image;
     if (Array.isArray(image)) {
       return this.extractImage(image[0]);
     }
     if (typeof image === 'object') {
-      if (image.url) return image.url;
-      if (image.contentUrl) return image.contentUrl;
-      if (image['@id']) return image['@id'];
+      const obj = image as Record<string, unknown>;
+      if (typeof obj.url === 'string') return obj.url;
+      if (typeof obj.contentUrl === 'string') return obj.contentUrl;
+      if (typeof obj['@id'] === 'string') return obj['@id'];
     }
     return undefined;
   }
 
-  private parseInstructions(instructions: any): string[] {
+  private parseInstructions(instructions: unknown): string[] {
     if (!instructions) return [];
     if (typeof instructions === 'string') return [instructions];
     if (Array.isArray(instructions)) {
@@ -633,12 +675,15 @@ export class ScraperService {
       for (const inst of instructions) {
         if (typeof inst === 'string') {
           result.push(inst);
-        } else if (inst['@type'] === 'HowToSection' && inst.itemListElement) {
-          result.push(...this.parseInstructions(inst.itemListElement));
-        } else if (inst.text) {
-          result.push(inst.text);
-        } else if (inst.itemListElement) {
-          result.push(...this.parseInstructions(inst.itemListElement));
+        } else if (inst && typeof inst === 'object') {
+          const node = inst as Record<string, unknown>;
+          if (node['@type'] === 'HowToSection' && node.itemListElement) {
+            result.push(...this.parseInstructions(node.itemListElement));
+          } else if (typeof node.text === 'string') {
+            result.push(node.text);
+          } else if (node.itemListElement) {
+            result.push(...this.parseInstructions(node.itemListElement));
+          }
         }
       }
       return result.filter(Boolean);
@@ -646,7 +691,7 @@ export class ScraperService {
     return [];
   }
 
-  private parseIngredients(ingredients: any): any[] {
+  private parseIngredients(ingredients: unknown): IngredientCreateDto[] {
     if (!ingredients) return [];
     if (Array.isArray(ingredients)) {
       return ingredients.map((ing, index) => {
@@ -657,7 +702,7 @@ export class ScraperService {
     return [];
   }
 
-  private parseIngredientString(str: string): any {
+  private parseIngredientString(str: string): ParsedIngredient {
     const cleaned = str.trim();
 
     const notesMatch = cleaned.match(/\(([^)]+)\)/);
@@ -748,78 +793,65 @@ export class ScraperService {
     };
   }
 
-  private parseCalories(calories: string): number | undefined {
+  private parseCalories(calories: unknown): number | undefined {
     if (!calories) return undefined;
     const match = String(calories).match(/\d+/);
     return match ? parseInt(match[0], 10) : undefined;
   }
 
-  private parseNutrient(nutrient: string): number | undefined {
+  private parseNutrient(nutrient: unknown): number | undefined {
     if (!nutrient) return undefined;
     const match = String(nutrient).match(/[\d.]+/);
     return match ? parseFloat(match[0]) : undefined;
   }
 
-  private parseCategories(category: any, cuisine: any): string[] {
+  private parseCategories(category: unknown, cuisine: unknown): string[] | undefined {
     const categories: string[] = [];
 
-    if (category) {
-      if (Array.isArray(category)) {
+    const pushList = (value: unknown): void => {
+      const parts = Array.isArray(value) ? value : [value];
+      for (const part of parts) {
+        if (typeof part !== 'string') continue;
         categories.push(
-          ...category.flatMap((c: string) =>
-            c
-              .split(',')
-              .map((s: string) => s.trim())
-              .filter(Boolean)
-          )
-        );
-      } else if (typeof category === 'string') {
-        categories.push(
-          ...category
+          ...part
             .split(',')
-            .map((s: string) => s.trim())
+            .map((s) => s.trim())
             .filter(Boolean)
         );
+      }
+    };
+
+    if (category) {
+      if (Array.isArray(category) || typeof category === 'string') {
+        pushList(category);
       }
     }
 
     if (cuisine) {
-      if (Array.isArray(cuisine)) {
-        categories.push(
-          ...cuisine.flatMap((c: string) =>
-            c
-              .split(',')
-              .map((s: string) => s.trim())
-              .filter(Boolean)
-          )
-        );
-      } else if (typeof cuisine === 'string') {
-        categories.push(
-          ...cuisine
-            .split(',')
-            .map((s: string) => s.trim())
-            .filter(Boolean)
-        );
+      if (Array.isArray(cuisine) || typeof cuisine === 'string') {
+        pushList(cuisine);
       }
     }
 
-    return categories.length > 0 ? categories : (undefined as any);
+    return categories.length > 0 ? categories : undefined;
   }
 
-  private parseTags(keywords: any, suitableForDiet: any): string[] {
+  private parseTags(keywords: unknown, suitableForDiet: unknown): string[] | undefined {
     const tags: string[] = [];
 
     if (keywords) {
       if (typeof keywords === 'string') {
-        tags.push(...keywords.split(',').map((k: string) => k.trim()));
+        tags.push(...keywords.split(',').map((k) => k.trim()));
       } else if (Array.isArray(keywords)) {
-        tags.push(...keywords);
+        for (const keyword of keywords) {
+          if (typeof keyword === 'string') tags.push(keyword);
+        }
       }
     }
 
     if (suitableForDiet) {
-      const diets = Array.isArray(suitableForDiet) ? suitableForDiet : [suitableForDiet];
-      diets.forEach((diet: string) => {
+      const diets: unknown[] = Array.isArray(suitableForDiet) ? suitableForDiet : [suitableForDiet];
+      diets.forEach((diet) => {
         const dietStr = String(diet).toLowerCase();
         if (dietStr.includes('vegetarian')) tags.push('Vegetarian');
         if (dietStr.includes('vegan')) tags.push('Vegan');
@@ -830,6 +862,6 @@ export class ScraperService {
       });
     }
 
-    return tags.length > 0 ? tags : (undefined as any);
+    return tags.length > 0 ? tags : undefined;
   }
 }
