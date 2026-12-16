@@ -438,6 +438,13 @@ export const settingsApi = {
   // Backup & restore (issue #16) — admin-only.
   exportBackup: () =>
     api.get('/settings/backup/export', { responseType: 'blob', timeout: 300_000 }),
+  // Encrypted export (M-3) — the passphrase goes in the POST body, never
+  // a query parameter (logs / browser history leak those).
+  exportBackupEncrypted: (passphrase: string) =>
+    api.post('/settings/backup/export-encrypted', { passphrase }, {
+      responseType: 'blob',
+      timeout: 300_000,
+    }),
   previewRestore: (formData: FormData) =>
     api.post<BackupPreview>('/settings/backup/restore/preview', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
@@ -455,8 +462,12 @@ export const settingsApi = {
       responseType: 'blob',
       timeout: 300_000,
     }),
-  previewServerRestore: (name: string) =>
-    api.post<BackupPreview>('/settings/backup/restore/preview-server', { name }, { timeout: 300_000 }),
+  previewServerRestore: (name: string, passphrase?: string) =>
+    api.post<BackupPreview>(
+      '/settings/backup/restore/preview-server',
+      passphrase ? { name, passphrase } : { name },
+      { timeout: 300_000 }
+    ),
 };
 
 // Pantry API

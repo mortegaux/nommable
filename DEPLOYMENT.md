@@ -140,14 +140,23 @@ backup.** The download is a single `.zip` containing:
 - `database.db` — a consistent snapshot taken with better-sqlite3's `.backup()` (never a raw copy of the live file)
 - `uploads/` — the full uploads tree
 
+Tick **Encrypt with a passphrase** to download an encrypted archive
+(`.zip.enc`) instead. It is sealed with AES-256-GCM using a key derived
+from the passphrase (scrypt, random per-archive salt + IV, authenticated
+tag). **There is no recovery** — if the passphrase is lost, the backup
+cannot be restored, so store it somewhere safe, separate from the backup
+file.
+
 **Restore:** **Settings → Data Management → Backup & Restore → Choose backup
 file → Upload & preview**, then confirm. The preview validates the backup
 before anything is touched (manifest version/shape, schema compatibility,
-manifest counts vs. the backup database, zip-slip defenses). On confirm the
-server writes a safety backup of the current data to
-`/data/backups/safety-<timestamp>.zip`, swaps in the restored database +
-uploads, and restarts. The System tab shows the last backup and last restore
-times.
+manifest counts vs. the backup database, zip-slip defenses). For an
+encrypted `.zip.enc` archive the preview asks for its passphrase (the
+archive is decrypted to a temp file first; the passphrase is never
+logged). On confirm the server writes a safety backup of the current data
+to `/data/backups/safety-<timestamp>.zip`, swaps in the restored database
++ uploads, and restarts. The System tab shows the last backup and last
+restore times.
 
 Notes:
 
@@ -156,6 +165,10 @@ Notes:
   same or a newer app version than the backup came from.
 - Keep backup `.zip` files somewhere safe, outside the container. They
   contain your full database, including encrypted AI provider keys.
+- Automatic safety backups (written before a restore) are always
+  unencrypted `.zip` files on the server — they are a crash-safety net,
+  not an offsite backup. Export encrypted archives if you want backups
+  that are safe on untrusted storage.
 
 **Manual fallback (container stopped only):** if the app cannot run at all,
 stop the container first, then copy `/data/nommable.db` and `/data/uploads`
@@ -207,7 +220,9 @@ rather than run mismatched code.
 **Restore fails / backup rejected**
 - Check that the backup is not from a newer app version than the one
   running (see Backup and Restore above), and that the file is a
-  complete `.zip` from a Nommable backup download.
+  complete `.zip` (or `.zip.enc`) from a Nommable backup download.
+- For an encrypted archive: the passphrase must match the one used at
+  export time — there is no recovery path for a lost passphrase.
 
 **Port already in use**
 - Change `HOST_PORT` in the stack environment variables (e.g. `8993`).

@@ -3,9 +3,10 @@
  *
  * The archive is written to a staging dir on disk (never memory — backups
  * can be large) with a random filename. Content validation happens in the
- * backup service (zip magic, manifest, schema), not here: mimetype and
- * extension are client-spoofable, so this middleware only enforces the
- * .zip extension as a first-pass filter plus the size/file-count limits.
+ * backup service (encrypted-envelope magic, zip magic, manifest, schema),
+ * not here: mimetype and extension are client-spoofable, so this middleware
+ * only enforces the .zip / .zip.enc extension as a first-pass filter plus
+ * the size/file-count limits.
  */
 import multer from 'multer';
 import crypto from 'crypto';
@@ -27,10 +28,16 @@ export const restoreArchiveUpload = multer({
     },
   }),
   fileFilter: (_req, file, cb) => {
-    if (file.originalname.toLowerCase().endsWith('.zip')) {
+    const name = file.originalname.toLowerCase();
+    if (name.endsWith('.zip') || name.endsWith('.zip.enc')) {
       cb(null, true);
     } else {
-      cb(new AppError(400, 'Restore file must be a .zip backup archive'));
+      cb(
+        new AppError(
+          400,
+          'Restore file must be a .zip (or .zip.enc encrypted) backup archive'
+        )
+      );
     }
   },
   limits: {

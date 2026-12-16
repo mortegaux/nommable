@@ -46,6 +46,11 @@ import {
   ServerBackupList,
 } from '@nommable/shared';
 import { getInstalledVersion } from '../system/system-status.service';
+import {
+  decryptBackupFile,
+  encryptBackupFile,
+  isEncryptedBackupFile,
+} from './backup-crypto';
 
 export const MANIFEST_ENTRY = 'manifest.json';
 export const DB_ENTRY = 'database.db';
@@ -77,6 +82,12 @@ const BOOT_TABLES = [...REQUIRED_TABLES, 'migrations'];
 /** Staged restore records, keyed by preview token. */
 interface StagedRestore {
   archivePath: string;
+  /**
+   * Decrypted plaintext archive for encrypted uploads (M-3). The staged
+   * archive is the decrypted file; this points at the original encrypted
+   * upload so both can be cleaned up together.
+   */
+  decryptedFromPath?: string;
   manifest: BackupManifest;
   counts: EntityCounts;
   createdAt: number;
@@ -84,14 +95,19 @@ interface StagedRestore {
 
 const stagedRestores = new Map<string, StagedRestore>();
 
+function unlinkIfExists(filePath: string): void {
+  try {
+    fs.unlinkSync(filePath);
+  } catch {
+    // Already gone.
+  }
+}
+
 /** Test hook: forget all staged restores. */
 export function clearStagedRestores(): void {
   for (const staged of stagedRestores.values()) {
-    try {
-      fs.unlinkSync(staged.archivePath);
-    } catch {
-      // Already gone.
-    }
+    unlinkIfExists(staged.archivePath);
+    if (staged.decryptedFromPath) unlinkIfExists(staged.decryptedFromPath);
   }
   stagedRestores.clear();
 }
@@ -198,7 +214,8 @@ export function listServerBackups(
       });
       continue;
     }
-    if (!name.toLowerCase().endsWith('.zip')) {
+    const lowerName = name.toLowerCase();
+    if (!lowerName.endsWith('.zip') && !lowerName.endsWith('.zip.enc')) {
       entries.push({
         name,
         sizeBytes: stat.size,
@@ -237,14 +254,15 @@ export function listServerBackups(
 
 /**
  * Resolve a client-supplied backup name to its on-disk path. The name must
- * be a plain basename ending in `.zip` — anything else (traversal, absolute
- * paths, separators, wrong extension) is rejected, and the resolved path
- * must stay inside the backups dir.
+ * be a plain basename ending in `.zip` or `.zip.enc` — anything else
+ * (traversal, absolute paths, separators, wrong extension) is rejected,
+ * and the resolved path must stay inside the backups dir.
  */
 export function resolveServerBackupPath(
   name: string,
   backupsDir: string = getBackupsDir()
 ): string {
+  const lower = typeof name === 'string' ? name.toLowerCase() : '';
   if (
     typeof name !== 'string' ||
     !name ||
@@ -253,7 +271,7 @@ export function resolveServerBackupPath(
     name.includes('\\') ||
     name === '.' ||
     name === '..' ||
-    !name.toLowerCase().endsWith('.zip')
+    !(lower.endsWith('.zip') || lower.endsWith('.zip.enc'))
   ) {
     throw new AppError(400, 'Invalid backup name');
   }
@@ -269,10 +287,15 @@ export function resolveServerBackupPath(
  * Preview a restore from a server-side backup (issue #74). Copies the
  * server file to a temp staging path first, so confirm's cleanup deletes
  * only the copy — never the server backup itself.
+ *
+ * Encrypted server-side backups (M-3, e.g. an exported `.zip.enc` placed
+ * in the backups dir) require `passphrase`; safety backups are always
+ * unencrypted, so it is normally omitted.
  */
 export async function previewServerBackup(
   name: string,
-  backupsDir: string = getBackupsDir()
+  backupsDir: string = getBackupsDir(),
+  passphrase?: string
 ): Promise<BackupPreview> {
   const src = resolveServerBackupPath(name, backupsDir);
   let stat: fs.Stats;
@@ -292,7 +315,10 @@ export async function previewServerBackup(
     throw new AppError(500, 'Could not stage backup for preview');
   }
   try {
-    return await previewRestore(stagingPath, stat.size);
+    // Encrypted server backups go through previewRestore with the
+    // passphrase: it decrypts to a temp copy, stages the decrypted
+    // archive, and tracks the encrypted staging copy for cleanup.
+    return await previewRestore(stagingPath, stat.size, passphrase);
   } catch (err) {
     // previewRestore throws for invalid archives; remove the orphaned copy.
     try {
@@ -443,8 +469,14 @@ function countsEqual(a: EntityCounts, b: EntityCounts): boolean {
 /**
  * Create a full backup archive (zip) in a fresh temp dir.
  * Returns the archive path, the manifest, and the temp dir (caller deletes it).
+ *
+ * With `passphrase`, the zip is wrapped in the encrypted-backup envelope
+ * (see backup-crypto.ts) and `archivePath` points at the encrypted file
+ * instead — the plaintext zip is removed before returning.
  */
-export async function createBackupArchive(): Promise<{
+export async function createBackupArchive(
+  passphrase?: string
+): Promise<{
   archivePath: string;
   manifest: BackupManifest;
   tmpDir: string;
@@ -491,9 +523,22 @@ export async function createBackupArchive(): Promise<{
       zip.end();
     });
 
+    // Optional passphrase encryption (M-3): wrap the zip in the encrypted
+    // envelope and drop the plaintext archive before returning.
+    let finalArchivePath = archivePath;
+    if (passphrase) {
+      finalArchivePath = path.join(tmpDir, 'backup.enc');
+      await encryptBackupFile(archivePath, finalArchivePath, passphrase);
+      try {
+        fs.unlinkSync(archivePath);
+      } catch {
+        // Best effort — the temp dir is removed by the caller regardless.
+      }
+    }
+
     // Record the export in the sidecar (survives future restores).
     writeBackupMeta({ lastBackupAt: createdAt, lastBackupCounts: counts });
-    return { archivePath, manifest, tmpDir };
+    return { archivePath: finalArchivePath, manifest, tmpDir };
   } catch (err) {
     try {
       fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -742,26 +787,69 @@ export async function validateArchive(archivePath: string): Promise<ValidatedArc
 function pruneStagedRestores(now = Date.now()): void {
   for (const [token, staged] of stagedRestores) {
     if (now - staged.createdAt > PREVIEW_TTL_MS) {
-      try {
-        fs.unlinkSync(staged.archivePath);
-      } catch {
-        // Already gone.
-      }
+      unlinkIfExists(staged.archivePath);
+      if (staged.decryptedFromPath) unlinkIfExists(staged.decryptedFromPath);
       stagedRestores.delete(token);
     }
   }
 }
 
 /**
+ * Resolve the archive to validate for a restore: encrypted uploads are
+ * decrypted to a temp file first (M-3). Returns the path to validate plus
+ * the temp path to clean up if staging never happens (validation failure).
+ * Throws AppError(400) when the archive is encrypted but no passphrase was
+ * supplied, or the passphrase is wrong.
+ */
+async function resolveRestoreArchive(
+  archivePath: string,
+  passphrase: string | undefined
+): Promise<{ validatePath: string; decryptedTempPath: string | null }> {
+  if (!isEncryptedBackupFile(archivePath)) {
+    return { validatePath: archivePath, decryptedTempPath: null };
+  }
+  if (!passphrase) {
+    throw new AppError(
+      400,
+      'This backup is encrypted — provide the passphrase to preview it'
+    );
+  }
+  const decryptedTempPath = path.join(
+    os.tmpdir(),
+    `nommable-restore-decrypted-${crypto.randomBytes(8).toString('hex')}.zip`
+  );
+  try {
+    await decryptBackupFile(archivePath, decryptedTempPath, passphrase);
+  } catch (err) {
+    throw new AppError(
+      400,
+      err instanceof Error && err.message
+        ? err.message
+        : 'Could not decrypt backup — wrong passphrase or corrupt file'
+    );
+  }
+  return { validatePath: decryptedTempPath, decryptedTempPath };
+}
+
+/**
  * Preview a restore: validate the uploaded archive and stage it under a
  * token. Nothing is applied — the live database and uploads are untouched.
+ *
+ * Encrypted archives (M-3) are decrypted with `passphrase` to a temp file
+ * first; the staged archive is the decrypted copy and the original upload
+ * is tracked for cleanup alongside it.
  */
 export async function previewRestore(
   archivePath: string,
-  archiveSizeBytes: number
+  archiveSizeBytes: number,
+  passphrase?: string
 ): Promise<BackupPreview> {
   pruneStagedRestores();
-  const validated = await validateArchive(archivePath);
+  const { validatePath, decryptedTempPath } = await resolveRestoreArchive(
+    archivePath,
+    passphrase
+  );
+  const validated = await validateArchive(validatePath);
   // The validation temp dir (with the staged DB) is no longer needed:
   // confirm re-validates from the staged archive file.
   if (validated.stagedDbPath) {
@@ -772,6 +860,8 @@ export async function previewRestore(
     }
   }
   if (validated.errors.length > 0) {
+    // A decrypted temp copy must not outlive a failed preview.
+    if (decryptedTempPath) unlinkIfExists(decryptedTempPath);
     throw new AppError(
       400,
       `Backup validation failed: ${validated.errors.join('; ')}`
@@ -779,7 +869,8 @@ export async function previewRestore(
   }
   const token = crypto.randomBytes(32).toString('hex');
   stagedRestores.set(token, {
-    archivePath,
+    archivePath: validatePath,
+    decryptedFromPath: decryptedTempPath ? archivePath : undefined,
     manifest: validated.manifest,
     counts: validated.counts,
     createdAt: Date.now(),
@@ -975,10 +1066,11 @@ export async function confirmRestore(
   // 7. Clean up staging, then exit so the orchestrator restarts on restored data.
   try {
     fs.rmSync(extractDir, { recursive: true, force: true });
-    fs.unlinkSync(staged.archivePath);
   } catch {
     // Best effort.
   }
+  unlinkIfExists(staged.archivePath);
+  if (staged.decryptedFromPath) unlinkIfExists(staged.decryptedFromPath);
   const exitProcess = opts?.exitProcess ?? (() => process.exit(0));
   setTimeout(() => exitProcess(), 250);
 }
