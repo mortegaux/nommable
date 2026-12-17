@@ -163,7 +163,7 @@ Return a JSON object with a 'days' array, where each day has a 'date' and 'meals
       fullPrompt += `Servings: ${options.servings}\n`;
     }
 
-    fullPrompt += `\nReturn ONLY a JSON object with: title, description, servings, prepTime (minutes), cookTime (minutes), difficulty (easy/medium/hard), ingredients (array of {quantity, unit, name, notes, section}), instructions (array of strings), tags (array of relevant tags like "vegetarian", "quick", "healthy"), categories (array like "Breakfast", "Dinner", "Italian", "Dessert"), and nutrition (object with calories, protein, carbohydrates, fat).`;
+    fullPrompt += `\nReturn ONLY a JSON object with: title, description, servings, prepTime (minutes), cookTime (minutes), difficulty (easy/medium/hard), ingredients (array of {quantity, unit, name, notes, section}), instructions (array of strings), tags (array of at most 6 short descriptive tags like "vegetarian", "quick", "healthy" — meal type, dietary, or method only), cuisine (one word, e.g. "Italian"; never append "Cuisine" to a tag), categories (array like "Breakfast", "Dinner", "Dessert" — meal type or method, not cuisines), and nutrition (object with calories, protein, carbohydrates, fat).`;
 
     return fullPrompt;
   }
@@ -184,8 +184,9 @@ Return ONLY a valid JSON object with:
 - difficulty ("easy" | "medium" | "hard")
 - ingredients (array of { quantity (number, convert fractions like 1/2 to 0.5), unit (string), name (string), notes (string), section (string) })
 - instructions (array of strings — each string is the instruction text WITHOUT leading step numbers like "1.")
-- tags (array of strings)
-- categories (array of strings)
+- tags (array of at most 6 short strings — meal type, dietary, or method only; never ingredient names, cookware, or "<something> Cuisine")
+- cuisine (one word naming the cuisine, e.g. "Italian"; omit if unclear)
+- categories (array of strings — meal type or method, not cuisines)
 - nutrition (object with calories, protein, carbohydrates, fat as numbers, if available)
 
 Raw text:
