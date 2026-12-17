@@ -1,6 +1,16 @@
 import { Repository } from 'typeorm';
 import { AppDataSource } from '../../db/data-source';
 import { UserPreferences } from '../../db/entities';
+import { LANDING_PAGES } from '@nommable/shared';
+
+export class InvalidLandingPageError extends Error {
+  constructor(value: unknown) {
+    super(
+      `Invalid defaultLandingPage: expected one of ${LANDING_PAGES.join(', ')}, got ${JSON.stringify(value)}`
+    );
+    this.name = 'InvalidLandingPageError';
+  }
+}
 
 export interface UpdatePreferencesDto {
   dietaryRestrictions?: string[];
@@ -14,6 +24,8 @@ export interface UpdatePreferencesDto {
   spiceTolerance?: 'none' | 'mild' | 'medium' | 'hot' | 'very-hot';
   budgetLevel?: 'budget' | 'moderate' | 'splurge';
   dashboardLayout?: string[];
+  /** null clears the preference (falls back to /dashboard) — issue #178. */
+  defaultLandingPage?: string | null;
   shoppingCategoryOrder?: string[];
 }
 
@@ -49,15 +61,35 @@ export class PreferencesService {
   }
 
   async updatePreferences(userId: string, dto: UpdatePreferencesDto): Promise<UserPreferences> {
+    // Issue #178: only allowlist routes may become the landing page. A
+    // non-null, non-allowlisted value is rejected rather than silently
+    // dropped so a stale or hand-crafted client learns about the change.
+    if (
+      dto.defaultLandingPage !== undefined &&
+      dto.defaultLandingPage !== null &&
+      !LANDING_PAGES.includes(dto.defaultLandingPage as (typeof LANDING_PAGES)[number])
+    ) {
+      throw new InvalidLandingPageError(dto.defaultLandingPage);
+    }
+
     let preferences = await this.getPreferences(userId);
+
+    // A present-but-null landing page must persist NULL to clear the column.
+    // (undefined would make TypeORM skip the column entirely, leaving the
+    // old value in place.)
+    const { defaultLandingPage, ...rest } = dto;
+    const normalized: UpdatePreferencesDto = {
+      ...rest,
+      ...(defaultLandingPage !== undefined ? { defaultLandingPage } : {}),
+    };
 
     if (!preferences) {
       preferences = this.preferencesRepo.create({
         userId,
-        ...dto,
+        ...normalized,
       });
     } else {
-      Object.assign(preferences, dto);
+      Object.assign(preferences, normalized);
     }
 
     await this.preferencesRepo.save(preferences);

@@ -110,6 +110,24 @@ export interface UpdateProfileDto {
   lastName?: string;
 }
 
+/**
+ * Top-level app routes a user can pick as their landing page (issue #178).
+ * Detail routes need an id, so they can never be landing defaults.
+ */
+export const LANDING_PAGES = [
+  'dashboard',
+  'recipes',
+  'collections',
+  'meal-plans',
+  'shopping-lists',
+  'pantry',
+  'batch-cooking',
+  'analytics',
+  'achievements',
+] as const;
+
+export type LandingPage = (typeof LANDING_PAGES)[number];
+
 export interface UserPreferences {
   id: string;
   userId: string;
@@ -124,6 +142,11 @@ export interface UserPreferences {
   spiceTolerance?: 'none' | 'mild' | 'medium' | 'hot' | 'very-hot';
   budgetLevel?: 'budget' | 'moderate' | 'splurge';
   dashboardLayout?: string[];
+  /**
+   * Page to redirect to when the user visits `/` (issue #178). Unset means
+   * the default (`/dashboard`). Validated server-side against LANDING_PAGES.
+   */
+  defaultLandingPage?: LandingPage;
   /**
    * Per-user shopping-list category order (issue #22): category names in the
    * order the household walks the store. Categories missing from this list
@@ -147,5 +170,6 @@ export interface UpdateUserPreferencesDto {
   spiceTolerance?: 'none' | 'mild' | 'medium' | 'hot' | 'very-hot';
   budgetLevel?: 'budget' | 'moderate' | 'splurge';
   dashboardLayout?: string[];
+  defaultLandingPage?: LandingPage;
   shoppingCategoryOrder?: string[];
 }

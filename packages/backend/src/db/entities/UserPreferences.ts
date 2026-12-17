@@ -65,6 +65,12 @@ export class UserPreferences {
   @Column('simple-array', { nullable: true })
   dashboardLayout?: string[];
 
+  // Page to redirect to when the user visits `/` (issue #178). Unset means
+  // the default (dashboard). Validated server-side against the shared
+  // LANDING_PAGES allowlist.
+  @Column({ type: 'varchar', length: 30, nullable: true })
+  defaultLandingPage?: string | null;
+
   // Shopping-list category order (issue #22): category names in the order
   // the household walks the store.
   @Column('simple-array', { name: 'shoppingCategoryOrder', nullable: true })

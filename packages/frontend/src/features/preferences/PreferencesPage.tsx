@@ -1,7 +1,21 @@
 import { useState, useEffect, useRef } from 'react';
 import { preferencesApi } from '@/services/api';
+import { LANDING_PAGES, type LandingPage } from '@nommable/shared';
 import { AlertTriangle, Heart, X } from 'lucide-react';
 import { Callout } from '@/components/Callout';
+
+/** Human labels for the landing-page allowlist (issue #178). */
+const LANDING_PAGE_LABELS: Record<string, string> = {
+  dashboard: 'Kitchen Today',
+  recipes: 'Recipes',
+  collections: 'Collections',
+  'meal-plans': 'Meal plans',
+  'shopping-lists': 'Shopping lists',
+  pantry: 'Pantry',
+  'batch-cooking': 'Batch cooking',
+  analytics: 'Analytics',
+  achievements: 'Achievements',
+};
 
 interface UserPreferences {
   id?: string;
@@ -15,6 +29,7 @@ interface UserPreferences {
   householdSize?: number;
   spiceTolerance?: 'none' | 'mild' | 'medium' | 'hot' | 'very-hot';
   budgetLevel?: 'budget' | 'moderate' | 'splurge';
+  defaultLandingPage?: LandingPage;
 }
 
 const DIETARY_RESTRICTIONS = [
@@ -479,6 +494,37 @@ export default function PreferencesPage() {
                 <option value="splurge">Splurge</option>
               </select>
             </div>
+          </div>
+        </section>
+
+        {/* Default landing page (issue #178) */}
+        <section className="bg-card rounded-xl border border-border p-6">
+          <h2 className="text-xl font-medium text-foreground mb-2">Landing page</h2>
+          <p className="text-sm text-muted-foreground mb-4">
+            The page you see first when you open the app
+          </p>
+          <div className="max-w-xs">
+            <label htmlFor="pref-landing-page" className="block text-sm font-medium text-foreground mb-2">
+              Default landing page
+            </label>
+            <select
+              id="pref-landing-page"
+              value={preferences.defaultLandingPage || ''}
+              onChange={(e) =>
+                setPreferences({
+                  ...preferences,
+                  defaultLandingPage: (e.target.value || undefined) as LandingPage | undefined,
+                })
+              }
+              className="w-full rounded-lg border border-input bg-background px-4 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+            >
+              <option value="">Dashboard (default)</option>
+              {LANDING_PAGES.filter((page) => page !== 'dashboard').map((page) => (
+                <option key={page} value={page}>
+                  {LANDING_PAGE_LABELS[page] ?? page}
+                </option>
+              ))}
+            </select>
           </div>
         </section>
 

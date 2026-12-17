@@ -6,6 +6,7 @@ import { OutOfCreditsModal } from '@/components/OutOfCreditsModal';
 import { PWAUpdatePrompt } from '@/components/PWAUpdatePrompt';
 import { PWAInstallPrompt } from '@/components/PWAInstallPrompt';
 import { OfflineIndicator } from '@/components/OfflineIndicator';
+import { LandingRedirect } from '@/components/LandingRedirect';
 import { useAuthStore } from '@/store/auth.store';
 import { useBrandingStore } from '@/store/branding.store';
 
@@ -158,7 +159,8 @@ function App() {
             </ProtectedRoute>
           }
         >
-          <Route index element={<Navigate to="/dashboard" replace />} />
+          {/* Issue #178: preference-driven landing page (falls back to /dashboard) */}
+          <Route index element={<LandingRedirect />} />
           <Route path="dashboard" element={<KitchenTodayPage />} />
           <Route path="kitchen-today" element={<Navigate to="/dashboard" replace />} />
           <Route path="recipes" element={<RecipesPage />} />
