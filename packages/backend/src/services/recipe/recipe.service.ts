@@ -19,6 +19,13 @@ import { GamificationService } from '../gamification/gamification.service';
 import { SystemSettingsService } from '../settings/system-settings.service';
 import { assertSafeExternalLink } from '../../utils/ssrf-guard';
 import { importConfidenceService } from './import-confidence.service';
+import {
+  normalizeTagsForUser,
+  normalizeCuisine,
+  dedupeTags,
+  ensureTaxonomyEntries,
+  MAX_TAGS_PER_RECIPE,
+} from './tag-normalization.service';
 
 /**
  * sourceUrl is rendered as a clickable link on the recipe detail page, so it
@@ -53,6 +60,11 @@ export class RecipeService {
 
   async create(userId: string, dto: RecipeCreateDto, isAiGenerated = false): Promise<RecipeInterface> {
     assertSafeSourceUrl(dto.sourceUrl);
+    // Tag/cuisine normalization choke point — issue #170. Dedupe, drop
+    // "<X> Cuisine" junk, cap at MAX_TAGS_PER_RECIPE, and resolve cuisine
+    // against the curated enum (unknown values are dropped, not persisted).
+    const { tags } = await normalizeTagsForUser(userId, dto.tags);
+    const cuisine = dto.cuisine !== undefined ? normalizeCuisine(dto.cuisine) : null;
     const recipe = this.recipeRepo.create({
       userId,
       title: dto.title,
@@ -67,7 +79,8 @@ export class RecipeService {
       notes: dto.notes,
       instructions: dto.instructions,
       categories: dto.categories,
-      tags: dto.tags,
+      tags,
+      cuisine,
       nutrition: dto.nutrition,
       isAiGenerated,
       // Raw source captured at import time for the side-by-side review view
@@ -342,7 +355,15 @@ export class RecipeService {
     if (dto.notes !== undefined) recipe.notes = dto.notes;
     if (dto.instructions !== undefined) recipe.instructions = dto.instructions;
     if (dto.categories !== undefined) recipe.categories = dto.categories;
-    if (dto.tags !== undefined) recipe.tags = dto.tags;
+    if (dto.tags !== undefined) {
+      // Same normalization choke point as create — issue #170.
+      const { tags } = await normalizeTagsForUser(userId, dto.tags);
+      recipe.tags = tags;
+    }
+    if (dto.cuisine !== undefined) {
+      // '' / null clears the field; unknown values normalize to null (dropped).
+      recipe.cuisine = dto.cuisine ? normalizeCuisine(dto.cuisine) : null;
+    }
     if (dto.nutrition !== undefined) recipe.nutrition = dto.nutrition;
 
     if (dto.prepTime !== undefined || dto.cookTime !== undefined) {
@@ -432,19 +453,25 @@ export class RecipeService {
       return 0;
     }
 
-    // Update each recipe
-    recipes.forEach((recipe) => {
-      if (updates.tags !== undefined) {
-        // Merge tags (add new ones, keep existing)
-        const existingTags = recipe.tags || [];
-        recipe.tags = Array.from(new Set([...existingTags, ...updates.tags]));
+    // Merge tags across every touched recipe first (one normalization pass
+    // per user), then apply — issue #170. dedupeTags keeps the first-seen
+    // spelling, so existing tags win over incoming duplicates; the cap is
+    // enforced afterwards on the merged list.
+    if (updates.tags !== undefined) {
+      for (const recipe of recipes) {
+        const merged = dedupeTags([...(recipe.tags || []), ...updates.tags]);
+        recipe.tags = merged.slice(0, MAX_TAGS_PER_RECIPE);
       }
-      if (updates.categories !== undefined) {
+      // Bulk tag adds go through the taxonomy escape hatch too.
+      await ensureTaxonomyEntries(userId, updates.tags, 'tag').catch(() => undefined);
+    }
+    if (updates.categories !== undefined) {
+      for (const recipe of recipes) {
         // Merge categories (add new ones, keep existing)
         const existingCategories = recipe.categories || [];
         recipe.categories = Array.from(new Set([...existingCategories, ...updates.categories]));
       }
-    });
+    }
 
     await this.recipeRepo.save(recipes);
     return recipes.length;
