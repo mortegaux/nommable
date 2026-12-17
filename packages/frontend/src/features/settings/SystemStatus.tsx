@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { settingsApi } from '@/services/api';
 import { SystemStatus } from '@nommable/shared';
 import { formatBytes, formatUptime } from '@/utils/format';
@@ -175,12 +176,9 @@ export function SystemStatusPage() {
                 : (
                   <>
                     No backups yet —{' '}
-                    {/* Plain anchor (not a router Link): SettingsPage reads the
-                        tab param only on mount, so this full navigation is what
-                        lands on the Data tab's Backup & Restore section. */}
-                    <a href="/settings?tab=data#backup" className="text-primary hover:underline">
-                      export one from Data management
-                    </a>
+                    <Link to="/settings?tab=admin&section=backup" className="text-primary hover:underline">
+                      export one from Backup &amp; restore
+                    </Link>
                     .
                   </>
                 )}

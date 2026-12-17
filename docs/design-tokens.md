@@ -43,16 +43,23 @@ The app shell (`DashboardLayout`) already supplies page padding.
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `background` / `foreground` | cream / warm brown | near-black / near-white | page |
-| `card` / `card-foreground` | white / warm brown | near-black / near-white | cards, dialogs |
-| `primary` / `primary-foreground` | terracotta / white | near-white / near-black | primary actions |
-| `secondary` / `secondary-foreground` | herb green / white | dark slate / near-white | secondary actions |
-| `muted` / `muted-foreground` | beige / warm gray | dark slate / gray | muted text, skeletons |
-| `accent` / `accent-foreground` | honey / black | dark slate / near-white | hover, accents |
-| `destructive` / `destructive-foreground` | tomato red / white | dark red / near-white | errors, destructive |
+| `background` / `foreground` | cream / warm brown | warm charcoal / warm near-white | page |
+| `card` / `card-foreground` | white / warm brown | warm charcoal / warm near-white | cards, dialogs |
+| `primary` / `primary-foreground` | terracotta / white | warm sienna (#8A542E-ish) / white | primary actions |
+| `secondary` / `secondary-foreground` | herb green / white | warm gray / warm near-white | secondary actions |
+| `muted` / `muted-foreground` | beige / warm gray | warm gray / warm gray | muted text, skeletons |
+| `accent` / `accent-foreground` | honey / black | dark honey (#854D0E) / warm near-white | hover, accents |
+| `destructive` / `destructive-foreground` | tomato red / white | dark red / warm near-white | errors, destructive |
 | `success` / `success-foreground` | green-700 / white | green-400 / green-950 | success states |
 | `warning` / `warning-foreground` | amber-800 / white | amber-400 / amber-950 | warnings, running state |
 | `info` / `info-foreground` | blue-700 / white | blue-400 / blue-950 | info, how-it-works |
+
+The dark base palette is **warm charcoal** (hue 25, low saturation —
+tracking the light theme's warm brown) — it was blue-slate (hues
+217–222) until the palette rework. Only the lightness steps matter for
+contrast (unchanged), so the AA table below still holds; the semantic
+state tokens (`success`/`warning`/`info`/`destructive`) keep their hues
+in both themes.
 
 Each state also has a **soft** pair for callouts/badges: `*-soft` (tint
 background) + `*-soft-foreground` (text on the tint). `Callout`

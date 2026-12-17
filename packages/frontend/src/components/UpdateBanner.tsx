@@ -52,8 +52,8 @@ export function dismissForVersion(version: string): void {
  *   version check the System tab uses.
  * - Dismissal is persisted per available version in localStorage: dismissing
  *   hides the banner until a *different* version becomes available.
- * - Clicking the pill navigates to Settings → System tab
- *   (/settings?tab=system), where the update details live.
+ * - Clicking the pill navigates to Settings → Administration → System
+ *   (/settings?tab=admin&section=system), where the update details live.
  * - Never renders for non-admins, and never fetches the admin-only endpoint
  *   as a non-admin.
  * - Positioning: the feedback button is `fixed bottom-4 right-4` (40px
@@ -104,7 +104,7 @@ export function UpdateBanner() {
     <div className="fixed bottom-4 right-[4.5rem] z-40 flex h-10 max-w-[calc(100vw-9rem)] items-center">
       <button
         type="button"
-        onClick={() => navigate('/settings?tab=system')}
+        onClick={() => navigate('/settings?tab=admin&section=system')}
         title={`Update available: ${availableVersion} — view in System settings`}
         aria-label={`Update available: version ${availableVersion}. Go to System settings`}
         className="flex h-10 min-w-0 items-center gap-1.5 rounded-full border border-primary/30 bg-card pl-3 pr-2 text-sm font-medium text-foreground shadow-md transition-colors hover:bg-accent focus:outline-none focus:ring-2 focus:ring-primary"
