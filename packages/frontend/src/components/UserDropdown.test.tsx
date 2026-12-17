@@ -81,4 +81,13 @@ describe('UserDropdown variants (#94)', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Dark/ }));
     expect(setTheme).toHaveBeenCalledWith('dark');
   });
+
+  it('does not show the AI credits chip (issue #177)', () => {
+    renderDropdown('footer');
+    fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
+    // The chip is gone even for users whose profile carries creditsRemaining
+    // (the test user has none, so this also guards the old "?? 10" default).
+    expect(screen.queryByText(/AI credits/)).toBeNull();
+    expect(screen.getByText('Administrator')).toBeTruthy();
+  });
 });

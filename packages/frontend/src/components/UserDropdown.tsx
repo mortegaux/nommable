@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Sun, Moon, Monitor, ChevronDown, BarChart3, BadgeCheck, MessageSquare, Settings, LogOut, Zap } from 'lucide-react';
+import { Sun, Moon, Monitor, ChevronDown, BarChart3, BadgeCheck, MessageSquare, Settings, LogOut } from 'lucide-react';
 import { useAuthStore } from '@/store/auth.store';
 import { useThemeStore } from '@/store/theme.store';
 
@@ -112,16 +112,13 @@ export function UserDropdown({
           <div className="px-4 py-2 text-xs text-muted-foreground border-b border-border">
             <div className="font-medium text-card-foreground">{user.username}</div>
             <div className="mt-0.5">{user.email}</div>
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5">
+            <div className="mt-2">
               <span className={`inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded text-xs font-medium ${
                 user.role === 'admin'
                   ? 'bg-primary/10 text-primary'
                   : 'bg-secondary/10 text-secondary'
               }`}>
                 {user.role === 'admin' ? 'Administrator' : 'User'}
-              </span>
-              <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded text-xs font-medium bg-muted text-muted-foreground tabular-nums">
-                <Zap className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" /> {user.creditsRemaining ?? 10} AI credits
               </span>
             </div>
           </div>
