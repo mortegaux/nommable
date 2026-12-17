@@ -105,6 +105,12 @@ export interface AIGeneratedRecipe {
   instructions: string[];
   tags: string[];
   categories?: string[];
+  /**
+   * Free-text cuisine the model returned (issue #170). Providers no longer
+   * ask for it; when present it is normalized against the CUISINES enum
+   * before persistence (unknown values dropped).
+   */
+  cuisine?: string;
   nutrition?: {
     calories?: number;
     protein?: number;

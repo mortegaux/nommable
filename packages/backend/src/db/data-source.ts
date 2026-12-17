@@ -14,6 +14,7 @@ import { AddRecipeShareLimits1798000000000 } from './migrations/1798000000000-Ad
 import { AddApiTokenScope1799000000000 } from './migrations/1799000000000-AddApiTokenScope';
 import { DropWebhookDeliveryPayload1799100000000 } from './migrations/1799100000000-DropWebhookDeliveryPayload';
 import { AddDefaultLandingPage1800000000000 } from './migrations/1800000000000-AddDefaultLandingPage';
+import { AddRecipeCuisine1801000000000 } from './migrations/1801000000000-AddRecipeCuisine';
 
 export const AppDataSource = new DataSource({
   type: 'better-sqlite3',
@@ -36,6 +37,7 @@ export const AppDataSource = new DataSource({
     AddApiTokenScope1799000000000,
     DropWebhookDeliveryPayload1799100000000,
     AddDefaultLandingPage1800000000000,
+    AddRecipeCuisine1801000000000,
   ],
   subscribers: [],
 });

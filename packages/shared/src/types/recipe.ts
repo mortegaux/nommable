@@ -1,6 +1,31 @@
 import { PaginatedRequest } from './pagination';
 import type { ImportConfidenceReport } from './import';
 
+/**
+ * Curated cuisine vocabulary (issue #170). Cuisine was previously smuggled
+ * through `categories` (schema.org `recipeCuisine` merged into the category
+ * list, AI results inventing "<X> Cuisine" tags). It is now a first-class,
+ * enum-constrained field. Values outside the list are normalized away on
+ * write (automated imports) or preserved as "Other" (manual selection).
+ */
+export const CUISINES = [
+  'American',
+  'Chinese',
+  'French',
+  'Greek',
+  'Indian',
+  'Italian',
+  'Japanese',
+  'Korean',
+  'Mediterranean',
+  'Mexican',
+  'Thai',
+  'Vietnamese',
+  'Other',
+] as const;
+
+export type Cuisine = (typeof CUISINES)[number];
+
 export interface RecipeAuthor {
   id: string;
   username: string;
@@ -27,6 +52,8 @@ export interface Recipe {
   instructions: string[];
   categories?: string[];
   tags?: string[];
+  /** First-class cuisine (issue #170); constrained to the CUISINES enum on write. */
+  cuisine?: Cuisine | null;
   nutrition?: NutritionInfo;
   createdAt: Date;
   updatedAt: Date;
@@ -76,6 +103,12 @@ export interface RecipeCreateDto {
   instructions: string[];
   categories?: string[];
   tags?: string[];
+  /**
+   * Curated cuisine (issue #170). null or '' clears the field; out-of-enum
+   * strings are accepted on the wire (AI/import payloads) and normalized
+   * away on write rather than rejected.
+   */
+  cuisine?: Cuisine | null | '';
   nutrition?: NutritionInfo;
   /** Raw source text/URL captured at import time, for side-by-side review — issue #20 */
   sourceSnapshot?: string;
