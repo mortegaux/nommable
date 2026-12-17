@@ -21,6 +21,7 @@ import homeAssistantRoutes from './home-assistant.routes';
 import billingRoutes from './billing.routes';
 import apiTokenRoutes from './api-token.routes';
 import webhookRoutes from './webhook.routes';
+import adminRoutes from './admin.routes';
 
 const router = Router();
 
@@ -46,5 +47,6 @@ router.use('/home-assistant', homeAssistantRoutes);
 router.use('/billing', billingRoutes);
 router.use('/tokens', apiTokenRoutes);
 router.use('/webhooks', webhookRoutes);
+router.use('/admin', adminRoutes);
 
 export default router;
