@@ -100,15 +100,15 @@ export function pickAccentForeground(hex: string): string {
 }
 
 /**
- * Dark-mode primary derivation: keep the accent's hue/saturation, raise
- * lightness to 72%. Dark-mode primary buttons are light-on-dark by design
- * (stock dark `--primary` is near-white), so a lightened accent preserves
- * that language while tinting it with the brand hue — and it contrasts
- * strongly against both the dark background and the dark foreground.
+ * Dark-mode primary derivation: keep the accent's hue/saturation, set
+ * lightness to 36% — the balance point of the stock dark `--primary`
+ * (warm sienna 25 50% 36%): white text at 6.2:1 (AA) and the
+ * button-vs-background boundary at 3.14 (WCAG 1.4.11). Darker reads
+ * better as text but fails the boundary; lighter does the reverse.
  */
 export function deriveDarkPrimary(hex: string): Hsl {
   const { h, s } = hexToHsl(hex);
-  return { h, s, l: 72 };
+  return { h, s, l: 36 };
 }
 
 export function buildAccentCss(accentHex: string): string {
@@ -117,7 +117,7 @@ export function buildAccentCss(accentHex: string): string {
   const dark = deriveDarkPrimary(accentHex);
   return [
     `html:not(.dark) { --primary: ${h} ${s}% ${l}%; --primary-foreground: ${fg}; --ring: ${h} ${s}% ${l}%; }`,
-    `html.dark { --primary: ${dark.h} ${dark.s}% ${dark.l}%; --primary-foreground: 222.2 47.4% 11.2%; --ring: ${dark.h} ${dark.s}% ${dark.l}%; }`,
+    `html.dark { --primary: ${dark.h} ${dark.s}% ${dark.l}%; --primary-foreground: 0 0% 100%; --ring: ${dark.h} ${dark.s}% ${dark.l}%; }`,
   ].join('\n');
 }
 

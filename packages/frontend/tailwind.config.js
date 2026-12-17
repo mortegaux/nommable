@@ -25,6 +25,10 @@ export default {
         primary: {
           DEFAULT: 'hsl(var(--primary))',
           foreground: 'hsl(var(--primary-foreground))',
+          // Lightened sienna for primary-colored TEXT on dark surfaces
+          // (app name, active nav). Dark-only token; light mode falls
+          // back to DEFAULT via the :root value below.
+          soft: 'hsl(var(--primary-soft))',
         },
         secondary: {
           DEFAULT: 'hsl(var(--secondary))',

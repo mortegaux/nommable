@@ -71,12 +71,12 @@ describe('branding utils', () => {
       expect(pickAccentForeground('#FDE68A')).toBe('0 0% 0%');
     });
 
-    it('derives a lightened dark-mode primary (lightness 72, same hue/sat)', () => {
+    it('derives a mid-tone dark-mode primary (lightness 36, same hue/sat)', () => {
       const dark = deriveDarkPrimary('#C2410C');
       const base = hexToHsl('#C2410C');
       expect(dark.h).toBe(base.h);
       expect(dark.s).toBe(base.s);
-      expect(dark.l).toBe(72);
+      expect(dark.l).toBe(36);
     });
   });
 
@@ -88,10 +88,10 @@ describe('branding utils', () => {
       expect(css).toContain('--primary:');
       expect(css).toContain('--primary-foreground: 0 0% 100%');
       expect(css).toContain('--ring:');
-      // Dark rule uses the lightened derivation, not the raw accent.
+      // Dark rule uses the mid-tone derivation, not the raw accent.
       const darkRule = css.split('html.dark')[1];
-      expect(darkRule).toContain('72%');
-      expect(darkRule).toContain('--primary-foreground: 222.2 47.4% 11.2%');
+      expect(darkRule).toContain('36%');
+      expect(darkRule).toContain('--primary-foreground: 0 0% 100%');
     });
   });
 

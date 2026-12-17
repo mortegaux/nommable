@@ -77,12 +77,12 @@ function SidebarLink({
         collapsed ? 'justify-center px-0 py-2' : 'px-3 py-2'
       } ${
         active
-          ? 'bg-muted font-semibold text-primary'
+          ? 'bg-muted font-semibold text-primary-soft'
           : 'text-muted-foreground hover:bg-muted hover:text-foreground'
       }`}
     >
       <Icon
-        className={`h-[18px] w-[18px] shrink-0 ${active ? 'text-primary' : ''}`}
+        className={`h-[18px] w-[18px] shrink-0 ${active ? 'text-primary-soft' : ''}`}
         strokeWidth={1.5}
         aria-hidden="true"
       />
@@ -95,7 +95,7 @@ function Logo({ appName, logoSrc }: { appName: string; logoSrc: string }) {
   return (
     <Link
       to="/dashboard"
-      className="flex min-w-0 items-center gap-2 text-xl font-semibold text-primary md:gap-2.5 md:text-2xl"
+      className="flex min-w-0 items-center gap-2 text-xl font-semibold text-primary-soft md:gap-2.5 md:text-2xl"
       aria-label={`${appName} home`}
     >
       <img
@@ -181,7 +181,7 @@ export default function DashboardLayout() {
               }}
             />
             {!collapsed && (
-              <span className="truncate text-lg font-semibold text-primary">{appName}</span>
+              <span className="truncate text-lg font-semibold text-primary-soft">{appName}</span>
             )}
           </Link>
         </div>
@@ -280,13 +280,13 @@ export default function DashboardLayout() {
                   }`}
                 >
                   <Icon
-                    className={`h-5 w-5 ${active ? 'text-primary' : 'text-muted-foreground'}`}
+                    className={`h-5 w-5 ${active ? 'text-primary-soft' : 'text-muted-foreground'}`}
                     aria-hidden="true"
                   />
                 </span>
                 <span
                   className={`text-[11px] leading-tight ${
-                    active ? 'font-semibold text-primary' : 'text-muted-foreground'
+                    active ? 'font-semibold text-primary-soft' : 'text-muted-foreground'
                   }`}
                 >
                   {label}
