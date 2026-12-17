@@ -68,7 +68,7 @@ export function AIConfigAlert({ onClose, message }: AIConfigAlertProps) {
             Maybe later
           </button>
           <Link
-            to="/settings?tab=ai"
+            to="/settings?tab=ai&section=key"
             onClick={onClose}
             className="flex-1 px-4 py-2 rounded-lg bg-primary text-primary-foreground font-medium hover:bg-primary/90 transition-colors text-center inline-flex items-center justify-center gap-2"
           >

@@ -29,7 +29,7 @@ function validateImageFile(file: File): string | null {
   return null;
 }
 
-export default function BrandingSettingsPage() {
+export default function BrandingSettingsPage({ embedded = false }: { embedded?: boolean }) {
   const branding = useBrandingStore((s) => s.branding);
   const user = useAuthStore((s) => s.user);
   const updateBranding = useBrandingStore((s) => s.updateBranding);
@@ -195,11 +195,15 @@ export default function BrandingSettingsPage() {
     'rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50';
 
   return (
-    <div className="mx-auto max-w-7xl space-y-8">
-      <PageHeader
-        title="Branding"
-        subtitle="Customize this instance's name, logo, accent color, and favicon. Branding is stored on the server and applies to every user and browser."
-      />
+    // embedded: rendered as a section panel inside the settings shell, which
+    // provides the page header — skip the standalone PageHeader + wrapper.
+    <div className={embedded ? 'space-y-8' : 'mx-auto max-w-7xl space-y-8'}>
+      {!embedded && (
+        <PageHeader
+          title="Branding"
+          subtitle="Customize this instance's name, logo, accent color, and favicon. Branding is stored on the server and applies to every user and browser."
+        />
+      )}
 
       {message && (
         <Callout tone="success" role="status">

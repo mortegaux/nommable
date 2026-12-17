@@ -24,7 +24,6 @@ import MealPlanBuilder from '@/features/meal-plans/MealPlanBuilder';
 import MealPlanDashboard from '@/features/meal-plans/MealPlanDashboard';
 import ShoppingListsPage from '@/features/shopping-lists/ShoppingListsPage';
 import SettingsPage from '@/features/settings/SettingsPage';
-import BrandingSettingsPage from '@/features/settings/BrandingSettingsPage';
 import TaxonomyManagement from '@/features/settings/TaxonomyManagement';
 import PantryPage from '@/features/pantry/PantryPage';
 import AnalyticsPage from '@/features/analytics/AnalyticsPage';
@@ -181,11 +180,12 @@ function App() {
           <Route path="achievements" element={<GamificationPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="settings/taxonomies" element={<TaxonomyManagement />} />
+          {/* Branding moved into the settings shell as an admin section. */}
           <Route
             path="settings/branding"
             element={
               <AdminRoute>
-                <BrandingSettingsPage />
+                <Navigate to="/settings?tab=admin&section=branding" replace />
               </AdminRoute>
             }
           />

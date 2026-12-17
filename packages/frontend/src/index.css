@@ -19,6 +19,9 @@
     /* Primary: Warm coral/terracotta - like tomatoes/warm spices */
     --primary: 14 78% 42%;
     --primary-foreground: 0 0% 100%;
+    /* Light-mode text accent = the primary itself (already AA on cream).
+       Dark mode overrides this with a lightened sienna. */
+    --primary-soft: 14 78% 42%;
 
     /* Secondary: Herb green - fresh and natural.
        Lightness 34% (was 45%): white secondary-foreground text now
@@ -97,26 +100,54 @@
   }
 
   .dark {
-    --background: 222.2 84% 4.9%;
+    /* Warm charcoal palette: hue/saturation track the light theme's warm
+       brown (foreground 25 45%, muted-foreground 25 25%), lightness steps
+       unchanged from the blue-slate original — contrast ratios are driven
+       by lightness, so the AA pairings still hold. Semantic state tokens
+       keep their hues. */
+    --background: 25 15% 4.9%;
     color-scheme: dark; /* native controls render in dark scheme — issue #6 */
-    --foreground: 210 40% 98%;
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 210 40% 98%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
+    --foreground: 25 15% 98%;
+    /* Card sits a step above the page so the sidebar/shell reads as a
+       distinct surface instead of merging into the background. */
+    --card: 25 15% 8%;
+    --card-foreground: 25 15% 98%;
+    --popover: 25 15% 8%;
+    --popover-foreground: 25 15% 98%;
+    /* Primary: warm sienna (was near-white 25 15% 98%) — the dark-mode
+       filled buttons and the dashboard "Next up" bar read as bright white.
+       Lightness 36% is the balance point: white text stays at 6.2:1 (AA)
+       AND the button-vs-background boundary clears 3:1 (3.14) for WCAG
+       1.4.11. Lower lightness improves text contrast but pushes the
+       boundary under 3.0 (34% → 2.89, caught by the contrast guard);
+       higher lightness does the reverse. */
+    --primary: 25 50% 36%;
+    --primary-foreground: 0 0% 100%;
+
+    /* Interactive text accent: a lightened sienna for text that used to
+       ride on --primary (app name, active nav links). The button sienna
+       is too dark for text on dark surfaces (2.0–2.9:1); this carries
+       AA text (4.5:1+) on both card and muted while keeping the brand
+       hue. Only for text/icons — filled buttons stay on --primary. */
+    --primary-soft: 25 60% 58%;
+    --secondary: 25 10% 17.5%;
+    --secondary-foreground: 25 15% 98%;
+    --muted: 25 10% 17.5%;
+    /* Brightened + warmed (was 25 12% 65%): inactive nav items and other
+       muted text read as proper secondary text instead of dim shadows
+       against the card surface (7.5 → 10.1:1 on card). */
+    --muted-foreground: 25 20% 75%;
+    /* Accent: dark honey (#854D0E) instead of the old near-white — the
+       dark-mode hover/accent tint read as "white" and felt too bright.
+       Light foreground keeps text-on-accent at AA (the light theme's
+       accent also carries dark text). */
+    --accent: 39 81% 29%;
+    --accent-foreground: 25 15% 98%;
     --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 28%;
-    --input: 217.2 32.6% 45%; /* input borders meet 1.4.11 in dark (3.64) — issue #6 */
-    --ring: 212.7 26.8% 83.9%;
+    --destructive-foreground: 25 15% 98%;
+    --border: 25 10% 28%;
+    --input: 25 10% 45%; /* input borders meet 1.4.11 in dark (3.64) — issue #6 */
+    --ring: 25 12% 84%;
 
     /* Semantic state tokens — dark values, same AA-verified pairings */
     --success: 142 69% 58%;

@@ -72,7 +72,7 @@ export function BillingSettingsSection() {
     setError('');
     setBusyPlanId(planId);
     try {
-      const base = `${window.location.origin}/settings?tab=billing`;
+      const base = `${window.location.origin}/settings?tab=ai&section=billing`;
       const { data } = await billingApi.createCheckout({
         planId,
         successUrl: `${base}&billing=success`,
@@ -89,7 +89,7 @@ export function BillingSettingsSection() {
     setError('');
     setBusyPortal(true);
     try {
-      const returnUrl = `${window.location.origin}/settings?tab=billing`;
+      const returnUrl = `${window.location.origin}/settings?tab=ai&section=billing`;
       const { data } = await billingApi.createPortal(returnUrl);
       window.location.assign(data.url);
     } catch (err) {

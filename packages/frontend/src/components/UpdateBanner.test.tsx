@@ -98,12 +98,12 @@ describe('UpdateBanner (issue #52)', () => {
     expect(screen.queryByRole('button', { name: /Update available/i })).not.toBeInTheDocument();
   });
 
-  it('clicking the banner navigates to Settings → System tab', async () => {
+  it('clicking the banner navigates to Settings → Administration → System', async () => {
     mockApiGet.mockResolvedValue(systemResponse(true, 'v1.3.0'));
     const user = userEvent.setup();
     renderBanner();
     await user.click(await screen.findByRole('button', { name: /Update available: version v1\.3\.0/i }));
-    expect(mockNavigate).toHaveBeenCalledWith('/settings?tab=system');
+    expect(mockNavigate).toHaveBeenCalledWith('/settings?tab=admin&section=system');
   });
 
   it('dismiss hides the banner for that version, but it reappears for a newer version', async () => {
