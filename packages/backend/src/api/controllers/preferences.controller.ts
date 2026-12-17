@@ -1,6 +1,9 @@
 import { Response, NextFunction } from 'express';
 import { AuthRequest } from '../middleware';
-import { PreferencesService } from '../../services/preferences/preferences.service';
+import {
+  PreferencesService,
+  InvalidLandingPageError,
+} from '../../services/preferences/preferences.service';
 
 const preferencesService = new PreferencesService();
 
@@ -40,6 +43,10 @@ export const updatePreferences = async (
 
     res.json(preferences);
   } catch (error) {
+    if (error instanceof InvalidLandingPageError) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
     next(error);
   }
 };
