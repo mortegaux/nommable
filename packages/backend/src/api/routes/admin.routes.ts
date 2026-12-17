@@ -12,4 +12,9 @@ router.use(authMiddleware, requireAdmin);
 router.get('/ingredient-repair', adminController.scanIngredientRepair);
 router.post('/ingredient-repair', adminController.repairIngredients);
 
+// One-time cleanup of pre-#170 tag data: "<X> Cuisine" junk, case/whitespace
+// duplicates, and tags over the 12-per-recipe cap. Same GET/POST pattern.
+router.get('/tag-cleanup', adminController.scanTagCleanup);
+router.post('/tag-cleanup', adminController.repairTags);
+
 export default router;

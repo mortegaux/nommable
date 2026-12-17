@@ -525,6 +525,8 @@ export function normalizeRawRecipeJson(input: unknown): AIGeneratedRecipe {
     instructions,
     tags: Array.isArray(raw.tags) ? (raw.tags as string[]) : [],
     categories: Array.isArray(raw.categories) ? (raw.categories as string[]) : [],
+    // Pasted JSON may carry a cuisine (issue #170); normalized downstream.
+    cuisine: typeof raw.cuisine === 'string' ? raw.cuisine : undefined,
     nutrition: raw.nutrition as AIGeneratedRecipe['nutrition'],
   };
 }

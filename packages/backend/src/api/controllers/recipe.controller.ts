@@ -328,6 +328,9 @@ export class RecipeController {
       const recipe = await this.recipeService.create(
         req.userId!,
         {
+          // AIGeneratedRecipe.cuisine is free text from the model;
+          // RecipeService.create normalizes it against the curated enum
+          // (unknown values are dropped) — issue #170.
           ...generatedRecipe,
           categories: generatedRecipe.categories || categories,
           tags: generatedRecipe.tags || tags,
@@ -336,7 +339,7 @@ export class RecipeController {
             quantity: parseFraction(ing.quantity),
             order: index,
           })),
-        },
+        } as RecipeCreateDto,
         true
       );
 
@@ -809,6 +812,8 @@ export class RecipeController {
           recipe = await this.recipeService.create(
             req.userId!,
             {
+              // Free-text cuisine from extraction is normalized by the
+              // service against the curated enum (issue #170).
               ...generatedRecipe,
               categories: generatedRecipe.categories?.length ? generatedRecipe.categories : categories,
               tags: generatedRecipe.tags?.length ? generatedRecipe.tags : tags,
@@ -816,7 +821,7 @@ export class RecipeController {
                 ...ing,
                 order: index,
               })),
-            },
+            } as RecipeCreateDto,
             true
           );
         }

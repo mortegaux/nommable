@@ -3,8 +3,9 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import * as path from 'path';
 import axios from 'axios';
-import { IngredientCreateDto, NutritionInfo, RecipeCreateDto } from '@nommable/shared';
+import { IngredientCreateDto, NutritionInfo, RecipeCreateDto, type Cuisine } from '@nommable/shared';
 import { parseIngredientLine } from '../../utils/recipe-text-parser';
+import { normalizeCuisine } from '../recipe/tag-normalization.service';
 import {
   assertSafeScrapeUrl,
   fetchWithGuardedRedirects,
@@ -192,6 +193,8 @@ export class ScraperService {
         instructions: data.instructions || [],
         ingredients: this.transformPythonIngredients(data.ingredients || []),
         categories: data.categories || [],
+        // The Python scraper emits recipeCuisine separately — issue #170.
+        cuisine: this.parseCuisine(data.cuisine),
         tags: data.tags || [],
         nutrition: data.nutrition || undefined,
       };
@@ -442,7 +445,9 @@ export class ScraperService {
       imageUrl: this.extractImage(recipe.image),
       instructions,
       ingredients,
-      categories: this.parseCategories(recipe.recipeCategory, recipe.recipeCuisine),
+      categories: this.parseCategories(recipe.recipeCategory),
+      // recipeCuisine is its own field now, not merged into categories — issue #170.
+      cuisine: this.parseCuisine(recipe.recipeCuisine),
       tags: this.parseTags(recipe.keywords, recipe.suitableForDiet),
       nutrition: this.parseSchemaNutrition(recipe.nutrition),
     };
@@ -741,35 +746,37 @@ export class ScraperService {
     return match ? parseFloat(match[0]) : undefined;
   }
 
-  private parseCategories(category: unknown, cuisine: unknown): string[] | undefined {
-    const categories: string[] = [];
-
-    const pushList = (value: unknown): void => {
-      const parts = Array.isArray(value) ? value : [value];
-      for (const part of parts) {
-        if (typeof part !== 'string') continue;
-        categories.push(
-          ...part
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean)
-        );
-      }
-    };
-
-    if (category) {
-      if (Array.isArray(category) || typeof category === 'string') {
-        pushList(category);
-      }
+  /** Split a comma-delimited JSON-LD string/array into trimmed terms. */
+  private parseStringList(value: unknown): string[] {
+    const terms: string[] = [];
+    if (!value) return terms;
+    const parts = Array.isArray(value) ? value : [value];
+    for (const part of parts) {
+      if (typeof part !== 'string') continue;
+      terms.push(
+        ...part
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      );
     }
+    return terms;
+  }
 
-    if (cuisine) {
-      if (Array.isArray(cuisine) || typeof cuisine === 'string') {
-        pushList(cuisine);
-      }
-    }
-
+  private parseCategories(category: unknown): string[] | undefined {
+    const categories = this.parseStringList(category);
     return categories.length > 0 ? categories : undefined;
+  }
+
+  /**
+   * schema.org recipeCuisine → the curated cuisine field — issue #170.
+   * Only values in the CUISINES enum survive; anything else (including
+   * "Fusion" and other free-text site values) is dropped rather than
+   * smuggled into categories or tags.
+   */
+  private parseCuisine(cuisine: unknown): Cuisine | undefined {
+    const normalized = normalizeCuisine(this.parseStringList(cuisine)[0] ?? '');
+    return normalized ?? undefined;
   }
 
   private parseTags(keywords: unknown, suitableForDiet: unknown): string[] | undefined {

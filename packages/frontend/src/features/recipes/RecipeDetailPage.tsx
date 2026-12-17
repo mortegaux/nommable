@@ -5,6 +5,7 @@ import { recipeApi, ratingApi, collectionApi, taxonomyApi } from '@/services/api
 import { useConfirmStore } from '@/store/confirm.store';
 import { useToastStore } from '@/store/toast.store';
 import { formatQuantity } from '@/utils/fractions';
+import { MAX_TAGS_PER_RECIPE, isAutoCuisineTag } from '@/utils/tagRules';
 import { CookingMode } from './CookingMode';
 import { ServingScaler } from './ServingScaler';
 import { RecipeShareModal } from './RecipeShareModal';
@@ -124,7 +125,16 @@ export default function RecipeDetailPage() {
 
     if (tagMode === 'tag') {
       const existingLower = new Set(currentTags.map((t) => t.toLowerCase()));
-      const additions = entries.filter((entry) => !existingLower.has(entry.toLowerCase()));
+      const additions: string[] = [];
+      for (const entry of entries) {
+        // Cap at MAX_TAGS_PER_RECIPE — issue #170. The backend enforces it
+        // too; this keeps the UI honest about what will stick.
+        if (currentTags.length + additions.length >= MAX_TAGS_PER_RECIPE) break;
+        if (!existingLower.has(entry.toLowerCase())) {
+          existingLower.add(entry.toLowerCase());
+          additions.push(entry);
+        }
+      }
       if (additions.length > 0) {
         await updateRecipeTagsAndCategories([...currentTags, ...additions], currentCategories);
       }
@@ -157,6 +167,8 @@ export default function RecipeDetailPage() {
 
     if (mode === 'tag') {
       const exists = currentTags.includes(item);
+      // Enforce the tag cap on toggle-add too — issue #170.
+      if (!exists && currentTags.length >= MAX_TAGS_PER_RECIPE) return;
       const nextTags = exists ? currentTags.filter((t) => t !== item) : [...currentTags, item];
       await updateRecipeTagsAndCategories(nextTags, currentCategories);
     } else {
@@ -365,8 +377,8 @@ export default function RecipeDetailPage() {
     ? allRecipeTags.filter((tag) => tag.toLowerCase() !== difficultyLabel)
     : allRecipeTags;
   // Auto-generated "<Ingredient> Cuisine" tags (e.g. from AI imports) are noise
-  // next to real tags — sort them last and render them de-emphasized.
-  const isAutoCuisineTag = (tag: string) => /\bcuisine$/i.test(tag.trim());
+  // next to real tags — sort them last and render them de-emphasized. The
+  // shared helper matches the backend's cleanup rule (issue #170).
   const sortedTags = [...visibleTags].sort((a, b) => {
     return Number(isAutoCuisineTag(a)) - Number(isAutoCuisineTag(b));
   });
@@ -845,6 +857,14 @@ export default function RecipeDetailPage() {
           {difficulty && (
             <span className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-sm font-medium border ${difficulty.color}`}>
               {difficulty.label}
+            </span>
+          )}
+          {recipe.cuisine && (
+            <span
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-secondary/15 text-secondary border border-secondary/30"
+              data-testid="recipe-cuisine"
+            >
+              {recipe.cuisine} cuisine
             </span>
           )}
           {recipe.categories?.map(cat => (

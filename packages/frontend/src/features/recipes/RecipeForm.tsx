@@ -3,7 +3,9 @@ import { useNavigate, Link } from 'react-router-dom';
 import { recipeApi, taxonomyApi } from '@/services/api';
 import { fractionToDecimal } from '@/utils/fractions';
 import { apiErrorMessage } from '@/utils/apiErrorMessage';
-import type { Recipe, Taxonomy } from '@nommable/shared';
+import { MAX_TAGS_PER_RECIPE } from '@/utils/tagRules';
+import type { Recipe, Taxonomy, Cuisine } from '@nommable/shared';
+import { CUISINES } from '@nommable/shared';
 import { FileText, UtensilsCrossed, List, Settings, Pencil, X } from 'lucide-react';
 import { ImageUpload } from '@/components/ImageUpload';
 import { useAuthStore } from '@/store/auth.store';
@@ -33,6 +35,8 @@ interface RecipeFormData {
   instructions: string[];
   categories: string[];
   tags: string[];
+  /** Curated cuisine (issue #170); '' means unset. */
+  cuisine: string;
   nutrition?: {
     calories?: number;
     protein?: number;
@@ -92,6 +96,7 @@ export default function RecipeForm({ recipeId }: RecipeFormProps) {
     instructions: [''],
     categories: [],
     tags: [],
+    cuisine: '',
   });
 
   // Load taxonomies
@@ -121,6 +126,7 @@ export default function RecipeForm({ recipeId }: RecipeFormProps) {
         instructions: [''],
         categories: [],
         tags: [],
+        cuisine: '',
       };
     }
   }, [recipeId]);
@@ -157,6 +163,7 @@ export default function RecipeForm({ recipeId }: RecipeFormProps) {
           : [''],
         categories: recipe.categories || [],
         tags: recipe.tags || [],
+        cuisine: recipe.cuisine || '',
         nutrition: recipe.nutrition,
       });
       initialDataRef.current = {
@@ -184,6 +191,7 @@ export default function RecipeForm({ recipeId }: RecipeFormProps) {
           : [''],
         categories: recipe.categories || [],
         tags: recipe.tags || [],
+        cuisine: recipe.cuisine || '',
         nutrition: recipe.nutrition,
       };
     } catch (err) {
@@ -244,6 +252,7 @@ export default function RecipeForm({ recipeId }: RecipeFormProps) {
   };
 
   const toggleTag = (tag: string) => {
+    if (!formData.tags.includes(tag) && formData.tags.length >= MAX_TAGS_PER_RECIPE) return;
     setFormData({
       ...formData,
       tags: formData.tags.includes(tag)
@@ -278,6 +287,7 @@ export default function RecipeForm({ recipeId }: RecipeFormProps) {
 
     const updatedTags = [...formData.tags];
     for (const item of items) {
+      if (updatedTags.length >= MAX_TAGS_PER_RECIPE) break;
       if (!updatedTags.some((t) => t.toLowerCase() === item.toLowerCase())) {
         updatedTags.push(item);
       }
@@ -291,6 +301,26 @@ export default function RecipeForm({ recipeId }: RecipeFormProps) {
 
   const renderCategoriesAndTagsSection = () => (
     <div className="space-y-6 pt-2 border-t border-border">
+      {/* Cuisine — curated first-class field (issue #170) */}
+      <div>
+        <label htmlFor="cuisine-select" className="block text-sm font-medium text-card-foreground mb-2">
+          Cuisine
+        </label>
+        <select
+          id="cuisine-select"
+          value={formData.cuisine}
+          onChange={(e) => setFormData({ ...formData, cuisine: e.target.value })}
+          className="w-full sm:w-64 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+        >
+          <option value="">Not specified</option>
+          {CUISINES.map((cuisine) => (
+            <option key={cuisine} value={cuisine}>
+              {cuisine}
+            </option>
+          ))}
+        </select>
+      </div>
+
       {/* Categories */}
       <div role="group" aria-labelledby="categories-group-label">
         <div className="flex items-center justify-between mb-2">
@@ -374,14 +404,16 @@ export default function RecipeForm({ recipeId }: RecipeFormProps) {
               </Link>
             )}
           </div>
-          {formData.tags.length > 0 && (
-            <span className="text-xs text-muted-foreground">
-              {formData.tags.length} selected
-            </span>
-          )}
+          <span
+            className={`text-xs ${
+              formData.tags.length >= MAX_TAGS_PER_RECIPE ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'
+            }`}
+          >
+            {formData.tags.length}/{MAX_TAGS_PER_RECIPE} selected
+          </span>
         </div>
         <p className="text-xs text-muted-foreground mb-3">
-          Suggestions may be added automatically — review before saving.
+          Up to {MAX_TAGS_PER_RECIPE} tags. Custom tags are saved to your list automatically.
         </p>
 
         {/* Custom Tag Input */}
@@ -520,6 +552,10 @@ export default function RecipeForm({ recipeId }: RecipeFormProps) {
         ingredients: cleanedIngredients,
         instructions: formData.instructions.filter((inst) => inst.trim() !== ''),
         totalTime: formData.prepTime + formData.cookTime,
+        // '' means "no cuisine" — send null so the backend clears the field.
+        // The select only offers CUISINES values, so the cast is safe; the
+        // backend normalizes regardless (issue #170).
+        cuisine: (formData.cuisine || null) as Cuisine | null,
       };
 
       if (recipeId) {

@@ -176,6 +176,7 @@ def scrape_recipe(url):
             'instructions': clean_instructions(raw_instructions),
             'categories': [],
             'tags': [],
+            'cuisine': None,
             'nutrition': {},
             'sourceUrl': url
         }
@@ -204,10 +205,14 @@ def scrape_recipe(url):
         except:
             pass
 
+        # Cuisine is its own field now (issue #170) — no longer merged into
+        # categories. The TS side normalizes it against the curated enum.
         try:
             cuisine = scraper.cuisine() if hasattr(scraper, 'cuisine') else None
             if cuisine:
-                recipe_data['categories'].extend([c.strip() for c in cuisine.split(',') if c.strip()])
+                first = [c.strip() for c in str(cuisine).split(',') if c.strip()]
+                if first:
+                    recipe_data['cuisine'] = first[0]
         except:
             pass
 

@@ -8,6 +8,7 @@ import { Camera, Image as ImageIcon, Loader2, X } from 'lucide-react';
 import { Dialog } from '@/components/Dialog';
 import { compressImage } from '@/utils/compressImage';
 import type { AIGenerateRecipeRequest } from '@nommable/shared';
+import { CUISINES } from '@nommable/shared';
 
 /**
  * Narrowed shape of the axios-style rejections the ingredient-detection
@@ -37,18 +38,9 @@ const DIETARY_OPTIONS = [
   'Paleo',
 ];
 
-const CUISINE_OPTIONS = [
-  'Italian',
-  'Chinese',
-  'Mexican',
-  'Indian',
-  'Japanese',
-  'Thai',
-  'French',
-  'Mediterranean',
-  'American',
-  'Korean',
-];
+// Shared curated cuisine list (issue #170) — the recipe form and AI
+// generation must offer the same vocabulary the backend will persist.
+const CUISINE_OPTIONS: string[] = CUISINES.filter((c) => c !== 'Other');
 
 type TabType = 'describe' | 'photo';
 

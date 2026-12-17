@@ -1283,7 +1283,10 @@ export class AIService {
 
     const effectiveTitle = options.title || recipeRecord?.title || 'delicious food dish';
     const effectiveDescription = options.description || recipeRecord?.description;
-    const effectiveCuisine = options.cuisine || recipeRecord?.categories?.[0];
+    // Cuisine is a first-class field now (issue #170); the old
+    // `categories[0]` fallback encoded "first category happens to be a
+    // cuisine", which stopped being true once cuisines left categories.
+    const effectiveCuisine = options.cuisine || recipeRecord?.cuisine || undefined;
 
     const prompt = this.buildRecipeImagePrompt({
       title: effectiveTitle,

@@ -59,6 +59,13 @@ export class Recipe {
   @Column('simple-json', { nullable: true })
   tags?: string[];
 
+  /**
+   * First-class cuisine (issue #170), constrained to the shared CUISINES
+   * enum on write. Previously smuggled through `categories`.
+   */
+  @Column('varchar', { nullable: true })
+  cuisine?: string | null;
+
   @Column('simple-json', { nullable: true })
   nutrition?: {
     calories?: number;
