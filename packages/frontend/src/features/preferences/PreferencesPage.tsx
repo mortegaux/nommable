@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { preferencesApi } from '@/services/api';
-import { LANDING_PAGES, type LandingPage } from '@nommable/shared';
+import { LANDING_PAGES, CUISINES, type LandingPage } from '@nommable/shared';
 import { AlertTriangle, Heart, X } from 'lucide-react';
 import { Callout } from '@/components/Callout';
 
@@ -57,20 +57,9 @@ const COMMON_ALLERGENS = [
   'Sesame',
 ];
 
-const CUISINES = [
-  'Italian',
-  'Mexican',
-  'Chinese',
-  'Japanese',
-  'Indian',
-  'Thai',
-  'French',
-  'Greek',
-  'American',
-  'Mediterranean',
-  'Korean',
-  'Vietnamese',
-];
+// Shared curated cuisine list (issue #170); preferences are free-text
+// arrays, so the "Other" bucket is not offered here.
+const PREFERRED_CUISINE_OPTIONS: string[] = CUISINES.filter((c) => c !== 'Other');
 
 export default function PreferencesPage() {
   const [preferences, setPreferences] = useState<UserPreferences>({});
@@ -360,7 +349,7 @@ export default function PreferencesPage() {
             Select your favorite types of cuisine
           </p>
           <div className="flex flex-wrap gap-2">
-            {CUISINES.map((cuisine) => {
+            {PREFERRED_CUISINE_OPTIONS.map((cuisine) => {
               const isSelected = preferences.preferredCuisines?.includes(cuisine);
               return (
                 <button
