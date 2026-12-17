@@ -598,11 +598,15 @@ export default function RecipeDetailPage() {
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
 
-            {/* Title overlay on image */}
+            {/* Title overlay on image. Line clamps keep the bottom-anchored
+                block within the fixed-height hero on narrow screens, so long
+                titles never clip at the top edge or reach the action buttons
+                (issue #169). The full title remains visible in the print
+                header and on the edit page. */}
             <div className="absolute bottom-0 left-0 right-0 p-4 md:p-8 text-white">
-              <h1 className="text-3xl md:text-5xl font-bold leading-tight text-balance mb-2 drop-shadow-lg">{recipe.title}</h1>
+              <h1 className="text-3xl md:text-5xl font-bold leading-tight text-balance mb-2 drop-shadow-lg line-clamp-2 md:line-clamp-3">{recipe.title}</h1>
               {recipe.description && (
-                <p className="text-base md:text-lg text-white/90 drop-shadow max-w-3xl">{recipe.description}</p>
+                <p className="text-base md:text-lg text-white/90 drop-shadow max-w-3xl line-clamp-2">{recipe.description}</p>
               )}
               {recipe.author && (
                 <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-black/50 backdrop-blur-sm px-3 py-1 text-xs font-medium text-white/95 border border-white/15">
