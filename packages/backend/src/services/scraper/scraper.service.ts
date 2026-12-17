@@ -4,6 +4,7 @@ import { promisify } from 'util';
 import * as path from 'path';
 import axios from 'axios';
 import { IngredientCreateDto, NutritionInfo, RecipeCreateDto } from '@nommable/shared';
+import { parseIngredientLine } from '../../utils/recipe-text-parser';
 import {
   assertSafeScrapeUrl,
   fetchWithGuardedRedirects,
@@ -702,93 +703,28 @@ export class ScraperService {
     return [];
   }
 
+  /**
+   * Delegates to the shared ingredient-line parser (recipe-text-parser.ts),
+   * which matches units on word boundaries and tries longer units first.
+   * The scraper's old duplicate parser matched units mid-word without word
+   * boundaries ("large" -> unit "l" + "arge ...") — issue #171.
+   */
   private parseIngredientString(str: string): ParsedIngredient {
     const cleaned = str.trim();
-
-    const notesMatch = cleaned.match(/\(([^)]+)\)/);
-    const notes = notesMatch ? notesMatch[1] : undefined;
-    const withoutNotes = cleaned.replace(/\([^)]+\)/g, '').trim();
-
-    const units = [
-      'cup',
-      'cups',
-      'tablespoon',
-      'tablespoons',
-      'tbsp',
-      'teaspoon',
-      'teaspoons',
-      'tsp',
-      'ounce',
-      'ounces',
-      'oz',
-      'pound',
-      'pounds',
-      'lb',
-      'lbs',
-      'gram',
-      'grams',
-      'g',
-      'kilogram',
-      'kilograms',
-      'kg',
-      'milliliter',
-      'milliliters',
-      'ml',
-      'liter',
-      'liters',
-      'l',
-      'pinch',
-      'dash',
-      'clove',
-      'cloves',
-      'can',
-      'cans',
-      'package',
-      'packages',
-      'pkg',
-    ];
-
-    const quantityPattern = '(\\d+\\s+\\d+/\\d+|\\d+/\\d+|\\d+\\.\\d+|\\d+)?';
-    const unitPattern = `\\s*(${units.join('|')})?`;
-    const regex = new RegExp(`^${quantityPattern}${unitPattern}\\s*(.+)$`, 'i');
-    const match = withoutNotes.match(regex);
-
-    if (match) {
-      const quantityStr = match[1];
-      const unit = match[2];
-      const name = match[3] || withoutNotes;
-
-      let quantity: number | undefined;
-      if (quantityStr) {
-        if (quantityStr.includes(' ') && quantityStr.includes('/')) {
-          const parts = quantityStr.split(' ');
-          const whole = parseFloat(parts[0]);
-          const fractionParts = parts[1].split('/');
-          const numerator = parseFloat(fractionParts[0]);
-          const denominator = parseFloat(fractionParts[1]);
-          quantity = whole + numerator / denominator;
-        } else if (quantityStr.includes('/')) {
-          const fractionParts = quantityStr.split('/');
-          const numerator = parseFloat(fractionParts[0]);
-          const denominator = parseFloat(fractionParts[1]);
-          quantity = numerator / denominator;
-        } else {
-          quantity = parseFloat(quantityStr);
-        }
-      }
-
+    const parsed = parseIngredientLine(cleaned);
+    if (parsed) {
       return {
-        quantity,
-        unit: unit || undefined,
-        name: name.trim(),
-        notes,
+        quantity: parsed.quantity,
+        unit: parsed.unit,
+        name: parsed.name,
+        notes: parsed.notes,
         originalText: cleaned,
       };
     }
-
+    // Unparseable (e.g. empty) — keep the raw text as the ingredient name
+    // so no scraped ingredient is silently dropped.
     return {
-      name: withoutNotes,
-      notes,
+      name: cleaned,
       originalText: cleaned,
     };
   }
